@@ -9,7 +9,9 @@ param(
     # Muestra la configuración LLM y los modelos que ofrece el proveedor, y termina sin analizar.
     [switch]$ListModels,
     # Analiza un repositorio local sin GitLab, sin clonar y sin modificar el código fuente.
-    [string]$LocalPath = ""
+    [string]$LocalPath = "",
+    # Descarga todos los repositorios del grupo sin analizar.
+    [switch]$DownloadOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -106,6 +108,8 @@ try {
     Write-Host "=== Analizador de arquitectura y calidad de microservicios ===" -ForegroundColor Cyan
     if (Test-Path -LiteralPath (Join-Path $Root ".env")) { Read-DotEnv (Join-Path $Root ".env") } elseif ([string]::IsNullOrWhiteSpace($LocalPath) -or $ListModels) { Read-DotEnv (Join-Path $Root ".env") }
 
+    if ($DownloadOnly -and ($ListModels -or -not [string]::IsNullOrWhiteSpace($LocalPath) -or $LlmProvider -or $LlmModel)) { throw "DownloadOnly no se puede combinar con LocalPath, ListModels o parámetros LLM." }
+
     # Selección de proveedor y modelo LLM desde la línea de órdenes.
     if (-not [string]::IsNullOrWhiteSpace($LlmProvider)) {
         $LlmProvider = $LlmProvider.Trim().ToLower()
@@ -151,6 +155,14 @@ try {
         & $Python -m pip install --quiet --disable-pip-version-check -r $Requirements
         if ($LASTEXITCODE -ne 0) { throw "No se pudieron instalar las dependencias de requirements.txt." }
         Set-Content -LiteralPath $Stamp -Value $Wanted -Encoding ASCII
+    }
+
+    if ($DownloadOnly) {
+        $DownloadArgs = @("-m", "app.download_cli")
+        if ($GroupIdArgument) { $DownloadArgs += @("--group", $GroupIdArgument.Trim()) }
+        if ($GroupId) { $DownloadArgs += @("--default-group", $GroupId) }
+        & $Python @DownloadArgs
+        exit $LASTEXITCODE
     }
 
     if ($ListModels) {

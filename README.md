@@ -211,3 +211,13 @@ Si algo falla al lanzar, el mensaje aparece en la ventana y el detalle de la API
 ## Desarrollo autónomo con Claude Code
 
 Para arrancar o reanudar la implementación del backlog con Claude Code, consulta [`docs/CLAUDE_CODE_STARTUP.md`](docs/CLAUDE_CODE_STARTUP.md). Incluye cómo clonar/actualizar el repositorio, iniciar Claude Code, el prompt inicial de ejecución autónoma y cómo reanudar desde el checkpoint.
+
+
+### Descargar repositorios sin análisis (Windows)
+
+```bat
+run-analysis.bat -DownloadOnly
+run-analysis.bat 1118 -DownloadOnly
+```
+
+Sin ID se muestra el selector de grupos. Se descargan todos los repositorios activos del grupo y sus subgrupos, sin iniciar la API, agentes ni generar informes. Los clones se guardan en `workspaces/downloads-*/<numero>-<nombre>/source`. Cada ejecución crea una carpeta nueva. Se usa el clonado superficial habitual (rama por defecto, sin submódulos). Si algún clon falla, se continúa con los demás y se devuelve código 1. Se requiere el token GitLab habitual.
