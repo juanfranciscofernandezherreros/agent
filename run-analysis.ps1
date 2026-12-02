@@ -112,8 +112,8 @@ try {
         do {
             Write-Host ""
             Write-Host "1. Analizar grupo GitLab"
-            Write-Host "2. Descargar todos los repositorios"
-            Write-Host "3. Buscar texto en todos los repositorios (descargar primero)"
+            Write-Host "2. Descargar repositorios seleccionados"
+            Write-Host "3. Buscar texto en repositorios seleccionados (descargar primero)"
             Write-Host "4. Analizar repositorio local"
             Write-Host "5. Listar modelos LLM"
             Write-Host "0. Salir"

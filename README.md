@@ -220,12 +220,12 @@ run-analysis.bat -DownloadOnly
 run-analysis.bat 1118 -DownloadOnly
 ```
 
-Sin ID se muestra el selector de grupos. Se descargan todos los repositorios activos del grupo y sus subgrupos, sin iniciar la API, agentes ni generar informes. Los clones se guardan en `workspaces/downloads-*/<numero>-<nombre>/source`. Cada ejecución crea una carpeta nueva. Se usa el clonado superficial habitual (rama por defecto, sin submódulos). Si algún clon falla, se continúa con los demás y se devuelve código 1. Se requiere el token GitLab habitual.
+Sin ID se muestra el selector de grupos. Se listan los repositorios activos del grupo y sus subgrupos antes de descargar. Selecciona números separados por comas, A para todos o 0 para cancelar. Solo se descargan los elegidos, sin iniciar la API, agentes ni generar informes. Los clones se guardan en `workspaces/downloads-*/<numero>-<nombre>/source`. Cada ejecución crea una carpeta nueva. Se usa el clonado superficial habitual (rama por defecto, sin submódulos). Si algún clon falla, se continúa con los demás y se devuelve código 1. Se requiere el token GitLab habitual.
 
 
 ### Menú principal y buscador global
 
-Ejecuta `run-analysis.bat` sin argumentos para abrir el menú (análisis, descarga, búsqueda, análisis local, modelos o salida). La opción 3 descarga primero todos los repositorios activos del grupo y subgrupos, luego permite repetir búsquedas sobre esos mismos clones sin volver a descargarlos. Enter termina la búsqueda.
+Ejecuta `run-analysis.bat` sin argumentos para abrir el menú (análisis, descarga, búsqueda, análisis local, modelos o salida). La opción 3 lista los repositorios activos del grupo y subgrupos, permite seleccionarlos y descarga únicamente los elegidos, luego permite repetir búsquedas sobre esos mismos clones sin volver a descargarlos. Enter termina la búsqueda.
 
 ```bat
 run-analysis.bat 1118 -Search

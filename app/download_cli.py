@@ -10,9 +10,31 @@ from .engines import clone_repository
 from .gitlab import gitlab_settings, list_accessible_groups, list_group_projects
 
 
+def select_projects(projects):
+    print(f"\nRepositorios disponibles: {len(projects)}")
+    for index, project in enumerate(projects, 1):
+        print(f"  {index}. {project['name']} [ID: {project.get('gitlab_project_id', '-')}]")
+    print("  A. Todos")
+    print("  0. Cancelar")
+    while True:
+        choice = input("Selecciona repositorios (ej. 1,3,5 o A): ").strip()
+        if choice == "0":
+            return []
+        if choice.casefold() in ("a", "todos"):
+            return projects
+        parts = re.split(r"[,;\s]+", choice)
+        if choice and all(p.isascii() and p.isdigit() and 1 <= int(p) <= len(projects) for p in parts):
+            return [projects[i - 1] for i in dict.fromkeys(map(int, parts))]
+        print("Seleccion no valida. Introduce numeros, A para todos o 0 para cancelar.")
+
+
 def download_group(group_id, search=False, text=""):
     _, token, host = gitlab_settings()
-    projects = list_group_projects(group_id)
+    projects = select_projects(list_group_projects(group_id))
+    if not projects:
+        print("Operacion cancelada. No se ha descargado nada.")
+        return 0
+    print(f"Repositorios seleccionados: {len(projects)}")
     folder = WORKSPACES_DIR / ("downloads-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
     folder.mkdir(parents=True, exist_ok=False)
     failed = 0
