@@ -11,7 +11,9 @@ param(
     # Analiza un repositorio local sin GitLab, sin clonar y sin modificar el código fuente.
     [string]$LocalPath = "",
     # Descarga todos los repositorios del grupo sin analizar.
-    [switch]$DownloadOnly
+    [switch]$DownloadOnly,
+    [switch]$Search,
+    [string]$SearchText = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -106,9 +108,32 @@ function ConvertTo-GitLabItems($Response, [string[]]$Fields) {
 try {
     Write-Host ""
     Write-Host "=== Analizador de arquitectura y calidad de microservicios ===" -ForegroundColor Cyan
+    if ($PSBoundParameters.Count -eq 0) {
+        do {
+            Write-Host ""
+            Write-Host "1. Analizar grupo GitLab"
+            Write-Host "2. Descargar todos los repositorios"
+            Write-Host "3. Buscar texto en todos los repositorios (descargar primero)"
+            Write-Host "4. Analizar repositorio local"
+            Write-Host "5. Listar modelos LLM"
+            Write-Host "0. Salir"
+            $Choice = (Read-Host "Selecciona una opcion").Trim()
+            switch ($Choice) {
+                "1" { }
+                "2" { $DownloadOnly = $true }
+                "3" { $Search = $true }
+                "4" { $LocalPath = (Read-Host "Ruta del repositorio local").Trim().Trim('"'); if (-not $LocalPath) { $Choice = "" } }
+                "5" { $ListModels = $true }
+                "0" { exit 0 }
+                default { Write-Host "Opcion no valida." -ForegroundColor Yellow }
+            }
+        } until ($Choice -in @("1","2","3","4","5"))
+    }
+    if ($SearchText) { $Search = $true }
+    if ($DownloadOnly -and $Search) { throw "Selecciona DownloadOnly o Search, no ambos." }
     if (Test-Path -LiteralPath (Join-Path $Root ".env")) { Read-DotEnv (Join-Path $Root ".env") } elseif ([string]::IsNullOrWhiteSpace($LocalPath) -or $ListModels) { Read-DotEnv (Join-Path $Root ".env") }
 
-    if ($DownloadOnly -and ($ListModels -or -not [string]::IsNullOrWhiteSpace($LocalPath) -or $LlmProvider -or $LlmModel)) { throw "DownloadOnly no se puede combinar con LocalPath, ListModels o parámetros LLM." }
+    if (($DownloadOnly -or $Search) -and ($ListModels -or -not [string]::IsNullOrWhiteSpace($LocalPath) -or $LlmProvider -or $LlmModel)) { throw "DownloadOnly o Search no se pueden combinar con LocalPath, ListModels o parámetros LLM." }
 
     # Selección de proveedor y modelo LLM desde la línea de órdenes.
     if (-not [string]::IsNullOrWhiteSpace($LlmProvider)) {
@@ -157,10 +182,14 @@ try {
         Set-Content -LiteralPath $Stamp -Value $Wanted -Encoding ASCII
     }
 
-    if ($DownloadOnly) {
+    if ($DownloadOnly -or $Search) {
         $DownloadArgs = @("-m", "app.download_cli")
         if ($GroupIdArgument) { $DownloadArgs += @("--group", $GroupIdArgument.Trim()) }
         if ($GroupId) { $DownloadArgs += @("--default-group", $GroupId) }
+        if ($Search) {
+            $DownloadArgs += "--search"
+            if ($SearchText) { $DownloadArgs += ("--text=" + $SearchText) }
+        }
         & $Python @DownloadArgs
         exit $LASTEXITCODE
     }
