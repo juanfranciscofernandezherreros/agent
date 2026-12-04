@@ -454,3 +454,18 @@ def studio_search_projects(q: str):
         raise HTTPException(400,str(exc))
     except Exception:
         raise HTTPException(502,"No se pudo completar la búsqueda global de GitLab")
+
+
+@router.get("/api/gitlab/content/search", dependencies=[Depends(authorize)])
+def studio_search_content(q: str):
+    from .gitlab_content_search import search_content
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return search_content(q)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    except Exception:
+        raise HTTPException(502,"No se pudo buscar contenido mediante la API de GitLab. Comprueba permisos y configuración.")
+    finally:
+        LOCK.release()
