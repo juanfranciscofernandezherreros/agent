@@ -469,3 +469,36 @@ def studio_search_content(q: str):
         raise HTTPException(502,"No se pudo buscar contenido mediante la API de GitLab. Comprueba permisos y configuración.")
     finally:
         LOCK.release()
+
+
+class AnalysisJobRequest(BaseModel):
+    project_ids: list[int] = Field(min_length=1,max_length=20)
+    bug_hunter: bool = False
+    consent: bool = False
+
+@router.post("/api/gitlab/jobs",status_code=202,dependencies=[Depends(authorize)])
+def start_analysis_job(payload: AnalysisJobRequest):
+    from .studio_gitlab import analyze_selected
+    from .studio_jobs import start
+    from .llm import agents_enabled, status
+    if len(set(payload.project_ids))!=len(payload.project_ids) or any(pid<=0 for pid in payload.project_ids):
+        raise HTTPException(400,"Selección inválida")
+    if payload.bug_hunter and (not payload.consent or not agents_enabled() or not status().get("active")):
+        raise HTTPException(400,"Bug Hunter requiere proveedor LLM activo y consentimiento.")
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        ident = start(payload.project_ids,lambda progress: analyze_selected(None,payload.project_ids,
+                      payload.bug_hunter,payload.consent,bug_hunter=payload.bug_hunter,progress=progress),LOCK.release)
+    except Exception:
+        LOCK.release()
+        raise HTTPException(500,"No se pudo iniciar el análisis")
+    return {"id":ident}
+
+@router.get("/api/gitlab/jobs/{ident}",dependencies=[Depends(authorize)])
+def analysis_job_status(ident: str, result: bool = False):
+    from .studio_jobs import snapshot
+    job = snapshot(ident,include_result=result)
+    if job is None:
+        raise HTTPException(404,"Análisis no disponible")
+    return job
