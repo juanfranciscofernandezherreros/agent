@@ -233,3 +233,17 @@ run-analysis.bat 1118 -SearchText "customerId"
 ```
 
 La búsqueda es literal, parcial (como LIKE %texto%), sin distinguir mayúsculas, sobre archivos de texto versionados de la rama descargada; excluye binarios y no ejecuta código ni IA. Muestra repositorio, archivo, línea y contenido y guarda un HTML por consulta en la carpeta de descarga. Los errores de descarga se indican en consola; la búsqueda utiliza únicamente los clones correctos.
+
+
+## Agent personalizado y Laravel Tinker
+
+El menú de Windows incluye las opciones 6 (Agent personalizado) y 7 (Laravel Tinker). Ambas solicitan una carpeta local y no requieren GitLab.
+
+```powershell
+.\run-analysis.ps1 -LocalPath "C:\proyectos\mi-app" -CustomAgent
+.\run-analysis.ps1 -LocalPath "C:\proyectos\mi-app" -Tinker
+```
+
+Configura LLM_PROVIDER, LLM_MODEL y la clave correspondiente para el agente. Cada escritura, comando y ejecución de Tinker requiere confirmación. El agente mantiene historial durante la sesión, con un máximo de 20 pasos por instrucción. Ctrl+C cancela la sesión. Tinker detecta artisan y Sail; si hay Compose, solicita el nombre del servicio. La consola interactiva conserva su estado; las invocaciones del agente son independientes.
+
+**Seguridad:** usa únicamente repositorios y bases de datos de desarrollo de confianza. Los comandos no están aislados y pueden acceder fuera del directorio. La advertencia de producción no verifica la conexión real. Los fragmentos se envían al proveedor LLM con redacción heurística, no garantizada. No uses secretos ni datos personales. La salida de Tinker se muestra en consola; el agente recibe el código de salida.
