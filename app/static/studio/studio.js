@@ -98,7 +98,7 @@ async function chooseOperation(id){
  $("operationPanel").hidden=false;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
  $("queryField").hidden=id!==3;
  $("operationQuery").required=id===3;$("operationQuery").value="";
- $("runOperation").textContent=item[1];
+ $("runOperation").textContent=id===2?"Elegir carpeta y descargar":item[1];
  $("operationPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 function focusedReport(report,id){
@@ -110,7 +110,7 @@ function focusedReport(report,id){
  })};
 }
 $("operationForm").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
- lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="Procesando los repositorios seleccionados…";
+ lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent=activeOperation===2?"Selecciona una carpeta en la ventana del sistema. Después comenzará la descarga.":"Procesando los repositorios seleccionados…";
  try{
   const id=activeOperation;
   const selection={group_id:groupId,project_ids:[...selected]};
@@ -120,9 +120,10 @@ $("operationForm").addEventListener("submit",event=>{event.preventDefault();oper
    lastResult=focusedReport(report,id);
   }else if(id===2||id===3){
    if(selected.size>100)throw Error("Máximo 100 repositorios por descarga.");
-   lastResult=await request("gitlab/download",{...selection,query:id===3?$("operationQuery").value:null});
+   lastResult=await request("gitlab/download",{...selection,query:id===3?$("operationQuery").value:null,choose_folder:id===2});
   }else throw Error("Selecciona una operación.");
-  $("operationStatus").textContent="Resultado: "+(lastResult.status||"finalizado")+". Revisa las evidencias y limitaciones.";
+  if(lastResult.status==="CANCELLED"){$("operationStatus").textContent="Descarga cancelada. No se ha descargado ningún repositorio.";lastResult=null;return;}
+  $("operationStatus").textContent=id===2?"Descarga "+(lastResult.status==="COMPLETED"?"completada":"parcial")+" · "+lastResult.folder:"Resultado: "+(lastResult.status||"finalizado")+". Revisa las evidencias y limitaciones.";
   $("operationOutput").textContent=JSON.stringify(lastResult,null,2);$("operationOutput").hidden=false;$("exportOperation").hidden=false;
  }catch(error){$("operationStatus").textContent=error.message;throw error;}
 });});
