@@ -58,3 +58,12 @@ function renderFindings(){
 $("bugs").addEventListener("click",()=>operation(async()=>{const result=await request("findings/"+workspace());findings=result.findings;$("bugSummary").textContent=findings.length+" candidatos · "+result.files_scanned+" archivos"+(result.partial?" · análisis parcial":"")+" · No son fallos confirmados.";renderFindings();}));
 $("severity").addEventListener("change",renderFindings);
 $("previewForm").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{const result=await request("preview",{workspace:workspace(),path:$("editPath").value,proposed:$("proposed").value});show("Propuesta no aplicada"+(result.truncated?" · parcial":""),result.diff||"Sin diferencias.");});});
+
+// The launcher passes the ephemeral token in a fragment, never in the HTTP URL.
+const launchParams=new URLSearchParams(location.hash.slice(1));
+if(launchParams.has("token")){
+  const launchToken=launchParams.get("token");
+  history.replaceState(null,"",location.pathname+location.search);
+  $("token").value=launchToken;
+  $("connect").requestSubmit();
+}
