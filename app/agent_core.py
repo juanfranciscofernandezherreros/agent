@@ -87,6 +87,8 @@ class ToolSpec:
 
 
 TOOLS = {
+    "symbols": ToolSpec({"query": str}, {}, "read", "Buscar símbolos Python mediante AST"),
+    "impact": ToolSpec({"path": str}, {}, "read", "Importadores Python potencialmente afectados"),
     "list": ToolSpec({}, {}, "read", "Listar archivos de código"),
     "read": ToolSpec({"path": str}, {"start": int, "end": int}, "read", "Leer líneas con numeración"),
     "search": ToolSpec({"query": str}, {}, "read", "Búsqueda literal en código"),
@@ -147,6 +149,18 @@ class AgentCore:
             if not self.allow_runtime or self.runtime is None:
                 raise PermissionError("Runtime desactivado")
             return self.runtime(action)
+        if kind in {"symbols", "impact"}:
+            from .agent_graph import build_graph, impact
+            graph = build_graph(self.root)
+            if kind == "impact":
+                path = safe_path(self.root, action["path"]).relative_to(self.root).as_posix()
+                return impact(graph, path)
+            query = action["query"].casefold()
+            if not query or len(query) > 500:
+                raise ValueError("Consulta inválida")
+            matches = [node for node in graph["nodes"] if query in node["name"].casefold()]
+            return {"matches": matches[:100], "truncated": graph["truncated"] or len(matches) > 100,
+                    "errors": graph["errors"][:20], "limitations": graph["limitations"]}
         if kind == "list":
             files = [str(p.relative_to(self.root)) for p in iter_files(self.root)]
             return {"files": files[:500], "truncated": len(files) > 500, "scan_limit": MAX_FILES}
