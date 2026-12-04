@@ -79,6 +79,7 @@ def analyze_github_activity(repository_id, days=None, client=None, now=None):
                     if page == 50:
                         partial = True
                 if requests >= MAX_REQUESTS or len(commits) >= MAX_COMMITS:
+                    partial = True
                     break
             values = list(commits.values())[:MAX_COMMITS]
             authors = Counter((c.get("author") or {}).get("name") or "desconocido" for c in values)
@@ -117,6 +118,8 @@ def analyze_github_activity(repository_id, days=None, client=None, now=None):
     finally:
         if own:
             client.close()
+    if len(errors) >= 3 and not result["branches"]["total"] and not result["commits"]["total"] and not result["pushes"]["available"]:
+        raise RuntimeError("GitHub no devolvió actividad: " + " | ".join(errors))
     result["errors"] = errors
     result["limitations"] = [
         f"Ventana solicitada: {days} días. GitHub solo devuelve eventos visibles y recientes; los pushes son siempre una cobertura parcial, no un total histórico.",

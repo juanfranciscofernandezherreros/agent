@@ -1,5 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
+let provider="gitlab";
 let token="",busy=false,groups=[],projects=[],groupId=null,selected=new Map(),mode="group",contentMatches=[],contentSearched=false;
 function status(message,state="ready"){$("gitlabStatus").textContent=message;$("statusDot").dataset.state=state;}
 function empty(host,message){const el=document.createElement("div");el.className="empty";el.textContent=message;host.append(el);}
@@ -17,6 +18,7 @@ function controls(){
  for(const control of $("gitFields").querySelectorAll("input,select,button"))control.disabled=!ready;
  for(const button of $("gitResults").querySelectorAll("button"))button.disabled=!ready;
  $("gitlabReload").disabled=!ready;
+ $("repositoryProvider").disabled=busy;
  $("modeGroup").disabled=!ready;$("modeGlobal").disabled=!ready;$("modeContent").disabled=!ready;$("globalSearch").disabled=!ready||$("projectSearch").value.trim().length<(mode==="content"?1:2);$("projectSearch").disabled=!ready;
  for(const button of $("selectedItems").querySelectorAll("button"))button.disabled=!ready;
  $("selectAll").disabled=!ready||!visibleProjects().length;
@@ -26,6 +28,7 @@ function controls(){
  for(const button of $("gitlabGroups").querySelectorAll("button"))button.disabled=!ready;
 }
 async function request(path,data){
+ if(path.startsWith("gitlab/"))path=provider+path.slice(6);
  const response=await fetch("/studio/api/"+path,{method:data===undefined?"GET":"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:data===undefined?undefined:JSON.stringify(data),cache:"no-store"});
  if(!response.ok){const error=await response.json().catch(()=>({}));throw Error(typeof error.detail==="string"?error.detail:"Error HTTP "+response.status);}
  return response.json();
@@ -45,7 +48,7 @@ function renderGroups(){
   button.addEventListener("click",()=>operation(async()=>{
    groupId=group.id;projects=[];$("projectTitle").textContent="Repositorios";$("groupPath").textContent=group.full_path;$("projectSearch").value="";
    renderGroups();renderProjects();status("Cargando repositorios…","busy");
-   const result=await request("gitlab/groups/"+group.id+"/projects");projects=result.projects;renderProjects();status("Selecciona uno o varios repositorios.");
+   const result=await request("gitlab/groups/"+encodeURIComponent(group.id)+"/projects");projects=result.projects;renderProjects();status("Selecciona uno o varios repositorios.");
   }));host.append(button);
  }
  if(!host.children.length)empty(host,busy?"Cargando grupos…":"No hay grupos que mostrar.");$("groupCount").textContent=groups.length;
@@ -60,22 +63,23 @@ function renderProjects(){
   checkbox.addEventListener("change",()=>{if(checkbox.checked)selected.set(project.id,project);else selected.delete(project.id);updateCount();syncContinue();controls();});
   label.append(checkbox,rowIcon("repo"),rowText(project.name.split("/").pop(),project.name));host.append(label);
  }
- if(!host.children.length)empty(host,mode==="global"?"Introduce un nombre y pulsa Buscar en GitLab.":groupId===null?"Selecciona un grupo de la lista.":busy?"Cargando repositorios…":"No hay repositorios que mostrar.");
+ if(!host.children.length)empty(host,mode==="global"?"Introduce un nombre y pulsa Buscar en el proveedor.":groupId===null?"Selecciona un grupo de la lista.":busy?"Cargando repositorios…":"No hay repositorios que mostrar.");
  updateCount();controls();
 }
 function updateCount(){$("repoCount").textContent=projects.length;$("projectCount").textContent=projects.length+" repositorios · "+selected.size+" seleccionados";syncContinue();renderSelection();}
 function renderSelection(){const host=$("selectedItems");host.replaceChildren();$("selectedTray").hidden=!selected.size;for(const p of selected.values()){const button=document.createElement("button");button.type="button";button.className="selection-chip";button.textContent=p.name+" ×";button.setAttribute("aria-label","Quitar "+p.name);button.addEventListener("click",()=>{if(busy)return;selected.delete(p.id);renderProjects();});host.append(button);}}
 async function loadGroups(){
  if(mode!=="group"){mode="group";$("groupsPanel").hidden=false;$("catalogGrid").classList.remove("global-mode");$("modeGroup").setAttribute("aria-pressed","true");$("modeGlobal").setAttribute("aria-pressed","false");$("modeContent").setAttribute("aria-pressed","false");$("globalSearch").hidden=true;$("contentInfo").hidden=true;$("projectSearch").placeholder="Buscar repositorio…";}
- groups=[];projects=[];groupId=null;$("projectTitle").textContent="Repositorios del grupo";$("groupPath").textContent="Selecciona un grupo para empezar";$("projectSearch").value="";renderGroups();renderProjects();status("Cargando grupos de GitLab…","busy");
+ groups=[];projects=[];groupId=null;$("projectTitle").textContent="Repositorios del grupo";$("groupPath").textContent="Selecciona un grupo para empezar";$("projectSearch").value="";renderGroups();renderProjects();status("Cargando grupos u owners…","busy");
  const data=await request("gitlab/groups");groups=data.groups;renderGroups();status(groups.length+" grupos accesibles.");
 }
 $("connect").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
  token=$("token").value;
  try{await loadGroups();$("token").value="";$("connect").hidden=true;}
- catch(error){token="";$("connect").hidden=false;throw error;}
+ catch(error){$("connect").hidden=false;throw error;}
 });});
 $("gitlabReload").addEventListener("click",()=>operation(loadGroups));
+$("repositoryProvider").addEventListener("change",()=>{if(busy)return;provider=$("repositoryProvider").value;selected.clear();contentMatches=[];contentSearched=false;groups=[];projects=[];groupId=null;renderGroups();renderProjects();if(token)operation(loadGroups);});
 $("groupSearch").addEventListener("input",renderGroups);
 $("projectSearch").addEventListener("input",()=>{if(mode==="group")renderProjects();else controls();});
 $("projectSearch").addEventListener("keydown",event=>{if(event.key==="Enter"&&mode!=="group"){event.preventDefault();if(!$("globalSearch").disabled)searchGlobal();}});
@@ -85,8 +89,8 @@ function switchMode(next){
  $("projectSearch").value="";$("projectSearch").placeholder=mode==="content"?"Texto, clase, método, endpoint…":"Buscar repositorio…";
  $("groupsPanel").hidden=mode!=="group";$("catalogGrid").classList.toggle("global-mode",mode!=="group");
  for(const [id,value] of [["modeGroup","group"],["modeGlobal","global"],["modeContent","content"]])$(id).setAttribute("aria-pressed",String(mode===value));
- $("globalSearch").hidden=mode==="group";$("globalSearch").textContent=mode==="content"?"Buscar contenido":"Buscar en GitLab";$("contentInfo").hidden=true;
- $("projectTitle").textContent=mode==="content"?"Buscar contenido en GitLab":mode==="global"?"Buscar en todos los grupos":"Repositorios del grupo";
+ $("globalSearch").hidden=mode==="group";$("globalSearch").textContent=mode==="content"?"Buscar contenido":"Buscar en el proveedor";$("contentInfo").hidden=true;
+ $("projectTitle").textContent=mode==="content"?"Buscar contenido remoto":mode==="global"?"Buscar en todos los grupos":"Repositorios del grupo";
  $("groupPath").textContent=mode==="content"?"Búsqueda de código por API, sin descargar repositorios":mode==="global"?"Busca por nombre o ruta completa":"Selecciona un grupo para empezar";
  renderGroups();renderProjects();
 }
@@ -96,7 +100,7 @@ $("modeContent").addEventListener("click",()=>switchMode("content"));
 function searchGlobal(){operation(async()=>{
  const q=$("projectSearch").value.trim();if(q.length<(mode==="content"?1:2))return;
  projects=[];contentMatches=[];contentSearched=false;$("contentInfo").hidden=true;renderProjects();
- status(mode==="content"?"Buscando contenido mediante GitLab…":"Buscando repositorios en GitLab…","busy");
+ status(mode==="content"?"Buscando contenido mediante la API…":"Buscando repositorios accesibles…","busy");
  if(mode==="content"){
   const data=await request("gitlab/content/search?q="+encodeURIComponent(q));
   contentMatches=data.matches||[];contentSearched=true;
@@ -139,7 +143,7 @@ const menu=[
  [5,"Calidad y posibles errores","Consultar candidatos de bugs y seguridad, con evidencias y limitaciones."],
  [6,"Análisis funcional","Consultar operaciones y comportamiento inferido a partir del código."],
  [7,"Bug Hunter","Investigar posibles defectos de lógica con el agente especializado y evidencias del código."],
- [8,"Explorador de código","Navegar por archivos y carpetas mediante GitLab."],
+ [8,"Explorador de código","Navegar por archivos y carpetas mediante la API."],
  [9,"Impacto entre microservicios","Buscar referencias potenciales a contratos, endpoints y eventos."],
  [10,"Comparador de versiones","Consultar diferencias entre ramas, etiquetas y commits."],
  [11,"Auditoría de seguridad","Revisión estática de patrones inseguros."],
@@ -225,7 +229,7 @@ function gitRequest(op,extra={}){return request("gitlab/tool",{project_id:Number
 function gitNode(parent,tag,value,cls){const node=document.createElement(tag);node.textContent=String(value??"");if(cls)node.className=cls;parent.append(node);return node;}
 function gitButton(parent,label,fn){const b=gitNode(parent,"button",label,"button secondary small");b.type="button";b.addEventListener("click",()=>gitAction(fn));return b;}
 function gitAction(fn){operation(async()=>{try{await fn();}catch(e){$("operationStatus").textContent=e.message;throw e;}});}
-function gitHost(data){lastResult=data;$("gitResults").hidden=false;$("gitResults").replaceChildren();$("exportOperation").hidden=false;$("operationStatus").textContent="Consulta completada · API GitLab";return $("gitResults");}
+function gitHost(data){lastResult=data;$("gitResults").hidden=false;$("gitResults").replaceChildren();$("exportOperation").hidden=false;$("operationStatus").textContent="Consulta completada · API del proveedor";return $("gitResults");}
 $("gitProject").addEventListener("change",()=>{$("gitRef").value="";$("gitOther").value="";$("gitRefs").replaceChildren();$("gitResults").hidden=true;});
 $("gitLoadRefs").addEventListener("click",()=>gitAction(async()=>{const data=await gitRequest("refs");$("gitRefs").replaceChildren();for(const name of new Set([...data.branches,...data.tags])){const option=document.createElement("option");option.value=name;$("gitRefs").append(option);}if(!$("gitRef").value)$("gitRef").value=data.default_branch||"";$("operationStatus").textContent="Ramas y etiquetas cargadas"+(data.partial?" (lista limitada)":"");}));
 async function executeGitView(id){if(id===8)return browseTree($("gitPath").value.trim());if(id===14)return loadHistory(1);const data=await gitRequest("compare",{other_ref:$("gitOther").value.trim()});const host=gitHost(data);gitNode(host,"h3",data.from+" → "+data.to);gitNode(host,"p",data.commits.length+" commits · "+data.diffs.length+" archivos"+(data.partial?" · Resultado parcial":""));renderDiffs(host,data.diffs);}
@@ -233,7 +237,7 @@ async function browseTree(path,page=1){$("gitPath").value=path;const data=await 
 async function browseFile(path,page=1){const data=await gitRequest("file",{path,page});const host=gitHost(data);gitNode(host,"h3",path);gitButton(host,"← Carpeta",()=>browseTree(path.split("/").slice(0,-1).join("/")));gitNode(host,"pre",data.lines.map(x=>x.line+"  "+x.text).join("\n"));if(page>1)gitButton(host,"Anterior",()=>browseFile(path,page-1));if(data.next_page)gitButton(host,"Siguiente",()=>browseFile(path,data.next_page));}
 let historyPage=null,historyParams=null;
 async function loadHistory(page=1,params=null){historyParams=params||{path:$("gitPath").value.trim(),ref:$("gitRef").value.trim(),since:$("gitSince").value,until:$("gitUntil").value,all_refs:$("gitAll").checked};historyPage=await gitRequest("history",{...historyParams,page});renderHistory();}
-function renderHistory(){if(!historyPage)return;const data=historyPage,host=gitHost(data),filter=$("gitFilter").value.toLowerCase();gitNode(host,"p","Página "+data.page+" · "+(data.all_refs?"Todas las referencias":"Referencia seleccionada o rama por defecto"),"muted");for(const c of data.commits.filter(x=>[x.title,x.message,x.author_name,x.id].join(" ").toLowerCase().includes(filter))){const card=gitNode(host,"section","","git-commit");gitNode(card,"strong",c.title);gitNode(card,"p",[c.short_id,c.author_name,c.committed_date].join(" · "),"muted");if(c.stats)gitNode(card,"p","+"+c.stats.additions+" / −"+c.stats.deletions);gitNode(card,"p",c.message);gitButton(card,"Ver cambios",()=>loadCommit(c.id));}if(data.page>1)gitButton(host,"Anterior",()=>loadHistory(data.page-1,historyParams));if(data.next_page)gitButton(host,"Siguiente",()=>loadHistory(data.next_page,historyParams));}
+function renderHistory(){if(!historyPage)return;const data=historyPage,host=gitHost(data),filter=$("gitFilter").value.toLowerCase();gitNode(host,"p","Página "+data.page+" · "+(data.all_refs?"Todas las referencias":"Referencia seleccionada o rama por defecto")+(data.partial?" · Cobertura parcial":""),"muted");for(const c of data.commits.filter(x=>[x.title,x.message,x.author_name,x.id].join(" ").toLowerCase().includes(filter))){const card=gitNode(host,"section","","git-commit");gitNode(card,"strong",c.title);gitNode(card,"p",[c.short_id,c.author_name,c.committed_date].join(" · "),"muted");if(c.stats)gitNode(card,"p","+"+c.stats.additions+" / −"+c.stats.deletions);gitNode(card,"p",c.message);gitButton(card,"Ver cambios",()=>loadCommit(c.id));}if(data.page>1)gitButton(host,"Anterior",()=>loadHistory(data.page-1,historyParams));if(data.next_page)gitButton(host,"Siguiente",()=>loadHistory(data.next_page,historyParams));}
 $("gitFilter").addEventListener("input",()=>{if(!busy&&activeOperation===14&&historyPage)renderHistory();});
 async function loadCommit(ref,page=1){const data=await gitRequest("commit_diff",{ref,page});const host=gitHost(data);gitNode(host,"h3","Commit "+ref);gitButton(host,"← Historial",renderHistory);renderDiffs(host,data.diffs);if(page>1)gitButton(host,"Anterior",()=>loadCommit(ref,page-1));if(data.next_page)gitButton(host,"Siguiente",()=>loadCommit(ref,data.next_page));}
 function renderDiffs(host,diffs){for(const d of diffs){const card=gitNode(host,"details","","git-commit");gitNode(card,"summary",(d.new_file?"Añadido · ":d.deleted_file?"Eliminado · ":d.renamed_file?"Renombrado · ":"Modificado · ")+(d.new_path||d.old_path));if(d.truncated)gitNode(card,"p","Diff limitado o excluido","muted");const pre=gitNode(card,"pre","","git-diff");for(const line of (d.diff||"").split("\n"))gitNode(pre,"span",line+"\n",line.startsWith("+")&&!line.startsWith("+++")?"diff-add":line.startsWith("-")&&!line.startsWith("---")?"diff-remove":"");}}
@@ -309,4 +313,4 @@ if(params.has("token")){
  $("token").value=params.get("token");
  history.replaceState(null,"",location.pathname+location.search);
  $("connect").requestSubmit();
-}else{status("Conecta Studio para cargar GitLab.","idle");renderGroups();renderProjects();}
+}else{status("Conecta Studio para cargar repositorios.","idle");renderGroups();renderProjects();}

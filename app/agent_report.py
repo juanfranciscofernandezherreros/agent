@@ -156,7 +156,7 @@ def group_activity_sections(g: dict) -> list[dict]:
                            f"commits: {t['commits']} · pushes: {t['pushes']}.",
                            ("Usuario con más pushes: " + str(top.get("display_name")) + " (" + str(top.get("user")) + "), " +
                             str(top.get("count")) + " pushes en " + str(top.get("repositories")) + " repositorios.") if top
-                           else "Sin pushes registrados en el periodo."]},
+                           else "Sin pushes observados; consulta las limitaciones de cobertura."]},
            {"title": "Repositorios con más ramas recientes", "table": (head, [repo_row(r) for r in g["by_recent_branches"]])},
            {"title": "Repositorios con más commits", "table": (head, [repo_row(r) for r in g["by_commits"]])},
            {"title": "Usuarios con más pushes",

@@ -81,7 +81,13 @@ def clone_repository(project_id: str, git_url: str, auth_token: str | None = Non
     except subprocess.TimeoutExpired:
         raise RuntimeError("El clonado superó el tiempo máximo permitido.")
     except subprocess.CalledProcessError as e:
-        raise RuntimeError(f"No se pudo clonar el repositorio: {(e.stderr or 'Error Git')[-1500:]}")
+        detail = (e.stderr or "Error Git")[-1500:]
+        if auth_token:
+            detail = detail.replace(auth_token, "[REDACTED]")
+            if env:
+                detail = detail.replace(env["GIT_CONFIG_VALUE_0"], "[REDACTED]")
+                detail = detail.replace(env["GIT_CONFIG_VALUE_0"].split()[-1], "[REDACTED]")
+        raise RuntimeError(f"No se pudo clonar el repositorio: {detail}")
     return dest
 
 def analyze_repository(path: Path) -> dict:

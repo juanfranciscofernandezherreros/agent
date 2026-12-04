@@ -5,6 +5,7 @@ import os
 import secrets
 import threading
 from collections import Counter
+from typing import Literal
 from . import config
 from .agent_sessions import SessionStore
 from .agent_graph import build_graph
@@ -312,7 +313,7 @@ def sdd_run(payload: SDDRequest):
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
-        return run_analysis(core.root,payload.use_llm,payload.consent)
+        return run_analysis(core.root,payload.use_llm,payload.consent,provider=provider)
     except ValueError:
         raise HTTPException(400,"Configuración o consentimiento SDD inválido")
     finally:
@@ -320,33 +321,33 @@ def sdd_run(payload: SDDRequest):
 
 
 class GitLabSDDRequest(BaseModel):
-    group_id: int | None = Field(default=None,gt=0)
+    group_id: int | str | None = None
     project_ids: list[int] = Field(min_length=1,max_length=20)
     use_llm: bool = False
     consent: bool = False
 
-@router.get("/api/gitlab/groups", dependencies=[Depends(authorize)])
-def studio_gitlab_groups():
+@router.get("/api/{provider}/groups", dependencies=[Depends(authorize)])
+def studio_gitlab_groups(provider: Literal["gitlab", "github"]):
     from .studio_gitlab import groups
     try:
-        return {"groups":groups()}
+        return {"groups":groups(provider)}
     except (ValueError,RuntimeError,OSError):
-        raise HTTPException(400,"No se pudo consultar GitLab. Comprueba GITLAB_BASE_URL, GITLAB_TOKEN y permisos.")
+        raise HTTPException(400,"No se pudo consultar el proveedor. Comprueba la URL, el token y permisos.")
     except Exception:
-        raise HTTPException(502,"Error de conexión con GitLab")
+        raise HTTPException(502,"Error de conexión con el proveedor")
 
-@router.get("/api/gitlab/groups/{group_id}/projects", dependencies=[Depends(authorize)])
-def studio_gitlab_projects(group_id: int):
+@router.get("/api/{provider}/groups/{group_id}/projects", dependencies=[Depends(authorize)])
+def studio_gitlab_projects(provider: Literal["gitlab", "github"], group_id: str):
     from .studio_gitlab import projects
     try:
-        return {"projects":projects(group_id)}
+        return {"projects":projects(group_id, provider)}
     except (ValueError,RuntimeError,OSError):
-        raise HTTPException(400,"Grupo no accesible o configuración GitLab incorrecta")
+        raise HTTPException(400,"Grupo no accesible o configuración del proveedor incorrecta")
     except Exception:
-        raise HTTPException(502,"Error de conexión con GitLab")
+        raise HTTPException(502,"Error de conexión con el proveedor")
 
-@router.post("/api/gitlab/sdd", dependencies=[Depends(authorize)])
-def studio_gitlab_sdd(payload: GitLabSDDRequest):
+@router.post("/api/{provider}/sdd", dependencies=[Depends(authorize)])
+def studio_gitlab_sdd(provider: Literal["gitlab", "github"], payload: GitLabSDDRequest):
     from .studio_gitlab import analyze_selected
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
@@ -355,19 +356,19 @@ def studio_gitlab_sdd(payload: GitLabSDDRequest):
     except (ValueError,RuntimeError):
         raise HTTPException(400,"Selección, permisos o consentimiento no válidos")
     except Exception:
-        raise HTTPException(502,"No se pudo iniciar el análisis GitLab")
+        raise HTTPException(502,"No se pudo iniciar el análisis remoto")
     finally:
         LOCK.release()
 
 
 class DownloadSelection(BaseModel):
-    group_id: int | None = Field(default=None,gt=0)
+    group_id: int | str | None = None
     project_ids: list[int] = Field(min_length=1,max_length=100)
     query: str | None = Field(default=None,max_length=500)
     choose_folder: bool = False
 
-@router.post("/api/gitlab/download", dependencies=[Depends(authorize)])
-def studio_download(payload: DownloadSelection):
+@router.post("/api/{provider}/download", dependencies=[Depends(authorize)])
+def studio_download(provider: Literal["gitlab", "github"], payload: DownloadSelection):
     from .studio_gitlab import download_selected
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
@@ -381,7 +382,7 @@ def studio_download(payload: DownloadSelection):
                 raise HTTPException(503,"No se pudo abrir el explorador de carpetas. Ejecuta Studio en el escritorio local.") from exc
             if destination is None:
                 return {"status":"CANCELLED","repositories":[]}
-        return download_selected(payload.group_id,payload.project_ids,payload.query,destination=destination)
+        return download_selected(payload.group_id,payload.project_ids,payload.query,destination=destination,provider=provider)
     except (ValueError,RuntimeError,OSError):
         raise HTTPException(400,"Selección o configuración inválida")
     finally:
@@ -421,12 +422,12 @@ def studio_tinker(payload: TinkerRequest):
 
 
 class BugHunterSelection(BaseModel):
-    group_id: int | None = Field(default=None,gt=0)
+    group_id: int | str | None = None
     project_ids: list[int] = Field(min_length=1,max_length=20)
     consent: bool = False
 
-@router.post("/api/gitlab/bug-hunter", dependencies=[Depends(authorize)])
-def studio_bug_hunter(payload: BugHunterSelection):
+@router.post("/api/{provider}/bug-hunter", dependencies=[Depends(authorize)])
+def studio_bug_hunter(provider: Literal["gitlab", "github"], payload: BugHunterSelection):
     from .studio_gitlab import analyze_selected
     from .llm import agents_enabled, status
     if not payload.consent:
@@ -436,7 +437,7 @@ def studio_bug_hunter(payload: BugHunterSelection):
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
-        return analyze_selected(payload.group_id,payload.project_ids,True,True,bug_hunter=True)
+        return analyze_selected(payload.group_id,payload.project_ids,True,True,bug_hunter=True,provider=provider)
     except (ValueError,RuntimeError,OSError):
         raise HTTPException(400,"Selección o configuración inválida")
     except Exception:
@@ -445,20 +446,23 @@ def studio_bug_hunter(payload: BugHunterSelection):
         LOCK.release()
 
 
-@router.get("/api/gitlab/projects/search", dependencies=[Depends(authorize)])
-def studio_search_projects(q: str):
+@router.get("/api/{provider}/projects/search", dependencies=[Depends(authorize)])
+def studio_search_projects(provider: Literal["gitlab", "github"], q: str):
     from .studio_gitlab import search_projects
     try:
-        return search_projects(q)
+        return search_projects(q, provider)
     except ValueError as exc:
         raise HTTPException(400,str(exc))
     except Exception:
-        raise HTTPException(502,"No se pudo completar la búsqueda global de GitLab")
+        raise HTTPException(502,"No se pudo completar la búsqueda global del proveedor")
 
 
-@router.get("/api/gitlab/content/search", dependencies=[Depends(authorize)])
-def studio_search_content(q: str):
-    from .gitlab_content_search import search_content
+@router.get("/api/{provider}/content/search", dependencies=[Depends(authorize)])
+def studio_search_content(provider: Literal["gitlab", "github"], q: str):
+    if provider == "github":
+        from .github_content_search import search_content
+    else:
+        from .gitlab_content_search import search_content
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
@@ -466,7 +470,7 @@ def studio_search_content(q: str):
     except ValueError as exc:
         raise HTTPException(400,str(exc))
     except Exception:
-        raise HTTPException(502,"No se pudo buscar contenido mediante la API de GitLab. Comprueba permisos y configuración.")
+        raise HTTPException(502,"No se pudo buscar contenido mediante la API del proveedor. Comprueba permisos y configuración.")
     finally:
         LOCK.release()
 
@@ -478,8 +482,8 @@ class AnalysisJobRequest(BaseModel):
     specialty: str | None = None
     task: str = Field(default="",max_length=12000)
 
-@router.post("/api/gitlab/jobs",status_code=202,dependencies=[Depends(authorize)])
-def start_analysis_job(payload: AnalysisJobRequest):
+@router.post("/api/{provider}/jobs",status_code=202,dependencies=[Depends(authorize)])
+def start_analysis_job(provider: Literal["gitlab", "github"], payload: AnalysisJobRequest):
     from .studio_gitlab import analyze_selected
     from .studio_jobs import start
     from .llm import agents_enabled, status
@@ -495,14 +499,14 @@ def start_analysis_job(payload: AnalysisJobRequest):
         raise HTTPException(429,"Studio ocupado")
     try:
         ident = start(payload.project_ids,lambda progress: analyze_selected(None,payload.project_ids,
-                      payload.bug_hunter or payload.specialty=="custom",payload.consent,bug_hunter=payload.bug_hunter,progress=progress,specialty=payload.specialty,task=payload.task),LOCK.release)
+                      payload.bug_hunter or payload.specialty=="custom",payload.consent,bug_hunter=payload.bug_hunter,progress=progress,specialty=payload.specialty,task=payload.task,provider=provider),LOCK.release)
     except Exception:
         LOCK.release()
         raise HTTPException(500,"No se pudo iniciar el análisis")
     return {"id":ident}
 
-@router.get("/api/gitlab/jobs/{ident}",dependencies=[Depends(authorize)])
-def analysis_job_status(ident: str, result: bool = False):
+@router.get("/api/{provider}/jobs/{ident}",dependencies=[Depends(authorize)])
+def analysis_job_status(provider: Literal["gitlab", "github"], ident: str, result: bool = False):
     from .studio_jobs import snapshot
     job = snapshot(ident,include_result=result)
     if job is None:
@@ -521,9 +525,12 @@ class GitLabToolRequest(BaseModel):
     until: str = Field(default="",max_length=10)
     all_refs: bool = False
 
-@router.post("/api/gitlab/tool",dependencies=[Depends(authorize)])
-def gitlab_repository_tool(payload: GitLabToolRequest):
-    from .studio_tools import gitlab_tool
+@router.post("/api/{provider}/tool",dependencies=[Depends(authorize)])
+def gitlab_repository_tool(provider: Literal["gitlab", "github"], payload: GitLabToolRequest):
+    if provider == "github":
+        from .github_tools import github_tool as gitlab_tool
+    else:
+        from .studio_tools import gitlab_tool
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
@@ -531,7 +538,7 @@ def gitlab_repository_tool(payload: GitLabToolRequest):
     except ValueError:
         raise HTTPException(400,"Ruta, referencia u operación inválida")
     except Exception:
-        raise HTTPException(502,"No se pudo consultar el repositorio en GitLab")
+        raise HTTPException(502,"No se pudo consultar el repositorio en el proveedor")
     finally:
         LOCK.release()
 
@@ -539,9 +546,12 @@ class ImpactRequest(BaseModel):
     project_ids: list[int] = Field(min_length=1,max_length=20)
     query: str = Field(min_length=1,max_length=500)
 
-@router.post("/api/gitlab/impact",dependencies=[Depends(authorize)])
-def studio_impact(payload: ImpactRequest):
-    from .studio_tools import impact_search
+@router.post("/api/{provider}/impact",dependencies=[Depends(authorize)])
+def studio_impact(provider: Literal["gitlab", "github"], payload: ImpactRequest):
+    if provider == "github":
+        from .github_content_search import impact_search
+    else:
+        from .studio_tools import impact_search
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:

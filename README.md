@@ -338,3 +338,22 @@ consulta (100 ramas, 5.000 commits, 150 páginas). Los pushes son eventos observ
 no un histórico completo de los 90 días solicitados; pueden faltar eventos por
 retención, permisos o límites de GitHub. El número de commits empujados puede ser
 desconocido. Se indica cobertura parcial en los informes. No se recopilan webhooks.
+
+
+### GitHub en Agent Studio (Agent Core v2)
+
+Ejecuta `run-studio.bat`, conecta con el token **local de Studio** (no con el PAT)
+y cambia el selector **Proveedor de repositorios** a GitHub. Las credenciales de GitHub
+se leen del mismo `.env`; nunca se introducen en el navegador. Si cambias `.env`,
+reinicia Studio.
+
+El catálogo, búsqueda por nombre, descarga, búsqueda literal local, SDD, Bug Hunter,
+seguridad, tests, agente personalizado y análisis de arquitectura/calidad/funcional
+comparten los flujos existentes. También se ofrece búsqueda remota indexada de código,
+impacto entre servicios, exploración de archivos, ramas/etiquetas, historial, comparación
+y blame (GraphQL de GitHub). La búsqueda indexada no es exhaustiva: consulta hasta 100
+repositorios y 500 resultados de la rama por defecto, sujeta a permisos y rate limits.
+Para una búsqueda literal usa la opción que descarga los repositorios seleccionados.
+El historial de todas las referencias en Studio es parcial (hasta 20 ramas más la
+principal y 100 commits por rama). La comparación de GitHub usa el merge base,
+no una comparación directa de árboles como GitLab; algunos diffs pueden omitirse.
