@@ -18,7 +18,7 @@ def projects(group_id):
             for p in list_group_projects(str(group_id),allow_empty=True)
             if isinstance(p.get("gitlab_project_id"),int)]
 
-def analyze_selected(group_id, project_ids, use_llm=False, consent=False):
+def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hunter=False):
     if use_llm and (not consent or not agents_enabled()):
         raise ValueError("LLM requiere configuración y consentimiento")
     if not project_ids or len(project_ids)>20 or len(set(project_ids))!=len(project_ids):
@@ -48,7 +48,11 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False):
                                 "clone","--depth","1","--no-recurse-submodules","--",url,str(dest)],
                                env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL,check=True,timeout=MAX_CLONE_SECONDS)
-                result = run_analysis(dest,use_llm,consent)
+                if bug_hunter:
+                    from .studio_bug_hunter import hunt
+                    result = hunt(dest,project["name"])
+                else:
+                    result = run_analysis(dest,use_llm,consent)
                 result["repository"] = project["name"]
                 reports.append({"id":pid,"name":project["name"],"status":result["status"],"report":result})
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
