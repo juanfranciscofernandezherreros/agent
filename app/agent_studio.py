@@ -517,6 +517,9 @@ class GitLabToolRequest(BaseModel):
     ref: str = Field(default="",max_length=250)
     other_ref: str = Field(default="",max_length=250)
     page: int = Field(default=1,ge=1,le=1000)
+    since: str = Field(default="",max_length=10)
+    until: str = Field(default="",max_length=10)
+    all_refs: bool = False
 
 @router.post("/api/gitlab/tool",dependencies=[Depends(authorize)])
 def gitlab_repository_tool(payload: GitLabToolRequest):
@@ -524,7 +527,7 @@ def gitlab_repository_tool(payload: GitLabToolRequest):
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
-        return gitlab_tool(payload.project_id,payload.operation,payload.path,payload.ref,payload.other_ref,payload.page)
+        return gitlab_tool(payload.project_id,payload.operation,payload.path,payload.ref,payload.other_ref,payload.page,payload.since,payload.until,payload.all_refs)
     except ValueError:
         raise HTTPException(400,"Ruta, referencia u operación inválida")
     except Exception:
