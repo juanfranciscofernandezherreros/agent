@@ -18,7 +18,7 @@ def projects(group_id):
             for p in list_group_projects(str(group_id),allow_empty=True)
             if isinstance(p.get("gitlab_project_id"),int)]
 
-def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hunter=False):
+def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hunter=False, progress=None):
     if use_llm and (not consent or not agents_enabled()):
         raise ValueError("LLM requiere configuración y consentimiento")
     if not project_ids or len(project_ids)>20 or len(set(project_ids))!=len(project_ids):
@@ -28,8 +28,14 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hu
     if any(pid not in available for pid in project_ids):
         raise ValueError("Repositorio no accesible en el grupo seleccionado")
     reports = []
+    def emit(pid, state, **extra):
+        if progress is not None:
+            progress({"id":pid,"name":available[pid]["name"],"status":state,**extra})
+    for pid in project_ids:
+        emit(pid,"PENDING")
     for pid in project_ids:
         project = available[pid]
+        emit(pid,"CLONING")
         try:
             url = project["git_url"]
             validate_git_url(url)
@@ -48,17 +54,22 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hu
                                 "clone","--depth","1","--no-recurse-submodules","--",url,str(dest)],
                                env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL,check=True,timeout=MAX_CLONE_SECONDS)
+                emit(pid,"RUNNING")
+                def on_steps(steps):
+                    emit(pid,"RUNNING",steps=steps)
                 if bug_hunter:
                     from .studio_bug_hunter import hunt
-                    result = hunt(dest,project["name"])
+                    result = hunt(dest,project["name"],progress=on_steps)
                 else:
-                    result = run_analysis(dest,use_llm,consent)
+                    result = run_analysis(dest,use_llm,consent,progress=on_steps)
                 result["repository"] = project["name"]
                 reports.append({"id":pid,"name":project["name"],"status":result["status"],"report":result})
+                emit(pid,result["status"],steps=result.get("steps",[]))
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
             reports.append({"id":pid,"name":project["name"],"status":"FAILED","error":"No se pudo clonar o analizar el repositorio."})
+            emit(pid,"FAILED",error="No se pudo clonar o analizar el repositorio.")
     return {"group_id":group_id,"repositories":reports,
-            "status":"COMPLETED" if all(r["status"]=="COMPLETED" for r in reports) else "PARTIAL",
+            "status":"COMPLETED" if all(r["status"]=="COMPLETED" for r in reports) else "FAILED" if all(r["status"]=="FAILED" for r in reports) else "PARTIAL",
             "runtime_validation":"NOT_PERFORMED",
             "limitations":["Análisis individual por repositorio; no realiza correlación global entre servicios.",
                            "Clones temporales de la rama por defecto; no modifica repositorios remotos."]}
