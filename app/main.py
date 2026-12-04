@@ -27,6 +27,8 @@ from .report_theme import read_css, relative_href, theme_html
 app = FastAPI(title=APP_NAME, version=APP_VERSION,
  description="Orquestador de análisis estático profundo de uno o varios microservicios. No ejecuta el código analizado.")
 app.include_router(bug_hunter_router)
+from .agent_studio import router as studio_router
+app.include_router(studio_router)
 
 # Hoja de estilos única de los informes (app/static/report.css). Los informes la
 # enlazan con una ruta relativa, así que cualquier URL de informe bajo /api que
