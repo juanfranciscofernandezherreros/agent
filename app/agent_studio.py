@@ -185,3 +185,33 @@ def architecture(workspace: int):
                 "limitations": graph["limitations"]}
     finally:
         LOCK.release()
+
+
+class PatchPreviewRequest(BaseModel):
+    workspace: int
+    path: str = Field(min_length=1,max_length=1000)
+    proposed: str = Field(max_length=256000)
+
+@router.post("/api/preview", dependencies=[Depends(authorize)])
+def preview(payload: PatchPreviewRequest):
+    from .studio_review import preview_patch
+    core = core_for(payload.workspace)
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429, "Studio ocupado")
+    try:
+        return preview_patch(core.root, payload.path, payload.proposed)
+    except (OSError, ValueError):
+        raise HTTPException(400, "Archivo o propuesta inválida")
+    finally:
+        LOCK.release()
+
+@router.get("/api/findings/{workspace}", dependencies=[Depends(authorize)])
+def findings(workspace: int):
+    from .studio_review import scan_findings
+    core = core_for(workspace)
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429, "Studio ocupado")
+    try:
+        return scan_findings(core.root)
+    finally:
+        LOCK.release()
