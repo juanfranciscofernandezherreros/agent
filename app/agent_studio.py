@@ -293,3 +293,27 @@ def undo_edit(payload: UndoRequest):
         raise HTTPException(409,"Checkpoint no disponible o conflicto")
     finally:
         LOCK.release()
+
+
+class SDDRequest(BaseModel):
+    workspace: int
+    use_llm: bool = False
+    consent: bool = False
+
+@router.get("/api/sdd/plan", dependencies=[Depends(authorize)])
+def sdd_plan(use_llm: bool = False):
+    from .studio_sdd import describe
+    return {"steps":describe(use_llm),"runtime_validation":"NOT_PERFORMED"}
+
+@router.post("/api/sdd/run", dependencies=[Depends(authorize)])
+def sdd_run(payload: SDDRequest):
+    from .studio_sdd import run_analysis
+    core = core_for(payload.workspace)
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return run_analysis(core.root,payload.use_llm,payload.consent)
+    except ValueError:
+        raise HTTPException(400,"Configuración o consentimiento SDD inválido")
+    finally:
+        LOCK.release()
