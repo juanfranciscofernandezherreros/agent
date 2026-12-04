@@ -77,7 +77,8 @@ const menu=[
  [3,"Buscar texto en el código","Encontrar clases, métodos, endpoints o referencias en toda la selección."],
  [4,"Arquitectura y dependencias","Consultar estructura, componentes e integraciones detectadas estáticamente."],
  [5,"Calidad y posibles errores","Consultar candidatos de bugs y seguridad, con evidencias y limitaciones."],
- [6,"Análisis funcional","Consultar operaciones y comportamiento inferido a partir del código."]
+ [6,"Análisis funcional","Consultar operaciones y comportamiento inferido a partir del código."],
+ [7,"Bug Hunter","Investigar posibles defectos de lógica con el agente especializado y evidencias del código."]
 ];
 let activeOperation=0,lastResult=null;
 for(const [id,title,description] of menu){
@@ -96,7 +97,7 @@ async function chooseOperation(id){
  activeOperation=id;lastResult=null;
  const item=menu.find(x=>x[0]===id);$("operationTitle").textContent=item[1];$("operationHint").textContent=item[2];
  $("operationPanel").hidden=false;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
- $("queryField").hidden=id!==3;
+ $("queryField").hidden=id!==3;$("hunterField").hidden=id!==7;$("hunterConsent").checked=false;$("hunterResults").hidden=true;
  $("operationQuery").required=id===3;$("operationQuery").value="";
  $("runOperation").textContent=id===2?"Elegir carpeta y descargar":item[1];
  $("operationPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
@@ -110,11 +111,15 @@ function focusedReport(report,id){
  })};
 }
 $("operationForm").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
- lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent=activeOperation===2?"Selecciona una carpeta en la ventana del sistema. Después comenzará la descarga.":"Procesando los repositorios seleccionados…";
+ lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("hunterResults").hidden=true;$("operationStatus").textContent=activeOperation===2?"Selecciona una carpeta en la ventana del sistema. Después comenzará la descarga.":"Procesando los repositorios seleccionados…";
  try{
   const id=activeOperation;
   const selection={group_id:groupId,project_ids:[...selected]};
-  if([4,5,6].includes(id)){
+  if(id===7){
+   if(!$("hunterConsent").checked)throw Error("Debes autorizar el envío de fragmentos al proveedor LLM.");
+   if(selected.size>20)throw Error("Máximo 20 repositorios por investigación.");
+   lastResult=await request("gitlab/bug-hunter",{...selection,consent:true});
+  }else if([4,5,6].includes(id)){
    if(selected.size>20)throw Error("Máximo 20 repositorios por análisis.");
    const report=await request("gitlab/sdd",{...selection,use_llm:false,consent:false});
    lastResult=focusedReport(report,id);
@@ -124,10 +129,33 @@ $("operationForm").addEventListener("submit",event=>{event.preventDefault();oper
   }else throw Error("Selecciona una operación.");
   if(lastResult.status==="CANCELLED"){$("operationStatus").textContent="Descarga cancelada. No se ha descargado ningún repositorio.";lastResult=null;return;}
   $("operationStatus").textContent=id===2?"Descarga "+(lastResult.status==="COMPLETED"?"completada":"parcial")+" · "+lastResult.folder:"Resultado: "+(lastResult.status||"finalizado")+". Revisa las evidencias y limitaciones.";
-  $("operationOutput").textContent=JSON.stringify(lastResult,null,2);$("operationOutput").hidden=false;$("exportOperation").hidden=false;
+  if(id===7){renderHunter(lastResult);}else{$("operationOutput").textContent=JSON.stringify(lastResult,null,2);$("operationOutput").hidden=false;}$("exportOperation").hidden=false;
  }catch(error){$("operationStatus").textContent=error.message;throw error;}
 });});
 $("exportOperation").addEventListener("click",()=>{if(!lastResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastResult,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="agent-studio-result.json";a.click();URL.revokeObjectURL(url);});
+function renderHunter(data){
+ const host=$("hunterResults");host.replaceChildren();
+ function add(parent,tag,value,cls){const node=document.createElement(tag);node.textContent=String(value??"");if(cls)node.className=cls;parent.append(node);return node;}
+ for(const item of data.repositories||[]){
+  const panel=document.createElement("section");panel.className="hunter-repo";host.append(panel);add(panel,"h3",item.name);
+  const report=item.report;
+  if(!report){add(panel,"p",item.error||item.status,"warning");continue;}
+  add(panel,"p","Estado: "+report.hunter_status+" · "+report.findings.length+" candidatos · Sin validación runtime","muted");
+  if(report.hunter_status!=="COMPLETED")add(panel,"p","Investigación incompleta. Revisa el manifiesto exportado.","warning");
+  else if(!report.findings.length)add(panel,"p","No se encontraron candidatos adicionales en los fragmentos analizados. No demuestra ausencia de errores.","muted");
+  for(const finding of report.findings){
+   const card=document.createElement("details");card.className="hunter-finding";panel.append(card);
+   add(card,"summary",(finding.severity||"") .toUpperCase()+" · "+finding.title);
+   add(card,"p",finding.file+":"+finding.line+" · "+finding.confidence,"muted");
+   for(const [label,key] of [["Escenario","execution_scenario"],["Esperado","expected_behavior"],["Detectado","actual_behavior"],["Impacto","impact"],["Sugerencia","fix_suggestion"]]){
+    add(card,"h4",label);add(card,"p",finding[key]);
+   }
+   for(const evidence of finding.evidence||[]){add(card,"p",evidence.file+":"+evidence.line,"muted");add(card,"pre",evidence.excerpt);}
+  }
+  for(const limit of report.limitations||[])add(panel,"p",limit,"muted");
+ }
+ host.hidden=false;
+}
 const params=new URLSearchParams(location.hash.slice(1));
 if(params.has("token")){
  $("token").value=params.get("token");
