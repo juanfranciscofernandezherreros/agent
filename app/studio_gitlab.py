@@ -58,3 +58,47 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False):
             "runtime_validation":"NOT_PERFORMED",
             "limitations":["Análisis individual por repositorio; no realiza correlación global entre servicios.",
                            "Clones temporales de la rama por defecto; no modifica repositorios remotos."]}
+
+
+def download_selected(group_id, project_ids, query=None):
+    """Persist explicit clones; optional literal search of safe text files."""
+    import uuid
+    from .config import WORKSPACES_DIR
+    from .agent_core import AgentCore
+    if not project_ids or len(project_ids)>100 or len(set(project_ids))!=len(project_ids):
+        raise ValueError("Selecciona entre 1 y 100 repositorios distintos")
+    if query is not None and (not query.strip() or len(query)>500):
+        raise ValueError("Consulta inválida")
+    _, token, host = gitlab_settings()
+    available = {p["gitlab_project_id"]:p for p in list_group_projects(str(group_id),allow_empty=True)}
+    if any(pid not in available for pid in project_ids):
+        raise ValueError("Repositorio no accesible")
+    folder = WORKSPACES_DIR / ("studio-download-"+uuid.uuid4().hex)
+    folder.mkdir(parents=True,exist_ok=False)
+    results = []
+    for pid in project_ids:
+        project = available[pid]
+        try:
+            url = project["git_url"]
+            validate_git_url(url)
+            if urlparse(url).netloc.lower()!=host:
+                raise ValueError("Host no permitido")
+            dest = folder / str(pid)
+            env = _git_env(url,token,host)
+            for key in list(env):
+                if key.startswith("GIT_") and key not in {"GIT_CONFIG_COUNT","GIT_CONFIG_KEY_0","GIT_CONFIG_VALUE_0","GIT_TERMINAL_PROMPT"}:
+                    env.pop(key)
+            env["GIT_CONFIG_NOSYSTEM"]="1"
+            env["GIT_CONFIG_GLOBAL"]=os.devnull
+            subprocess.run(["git","-c","core.hooksPath="+os.devnull,"-c","http.followRedirects=false",
+                            "-c","protocol.file.allow=never","-c","core.symlinks=false",
+                            "clone","--depth","1","--no-recurse-submodules","--",url,str(dest)],
+                           env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL,check=True,timeout=MAX_CLONE_SECONDS)
+            item = {"id":pid,"name":project["name"],"status":"DOWNLOADED","path":str(dest)}
+            if query is not None:
+                item["search"] = AgentCore(dest).execute({"action":"search","query":query})
+            results.append(item)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+            results.append({"id":pid,"name":project["name"],"status":"FAILED"})
+    return {"repositories":results,"folder":str(folder),"status":"COMPLETED" if all(x["status"]=="DOWNLOADED" for x in results) else "PARTIAL"}
