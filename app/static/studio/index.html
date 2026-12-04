@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Studio · GitLab</title>
-  <link rel="stylesheet" href="/studio/assets/studio.css?v=7">
-  <script defer src="/studio/assets/studio.js?v=12"></script>
+  <link rel="stylesheet" href="/studio/assets/studio.css?v=8">
+  <script defer src="/studio/assets/studio.js?v=13"></script>
 </head>
 <body>
 <header class="topbar">
@@ -35,7 +35,7 @@
     </section>
   </div>
   </div>
-  <section id="menuStep" hidden><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OPERACIONES</p><h1 id="menuTitle">Operaciones sobre tu selección</h1><p id="menuSelection" class="subtitle"></p></div><button id="backSelection" class="button secondary">← Cambiar selección</button></div><div id="menuRepositories" class="menu-repositories" aria-label="Repositorios de esta operación"></div><div class="menu-grid" id="operationCards"></div><section id="operationPanel" class="panel operation-panel" hidden><div class="panel-heading"><div><h2 id="operationTitle"></h2><p id="operationHint" class="muted"></p></div></div><form id="operationForm" class="operation-form"><div id="queryField" hidden><label for="operationQuery">Texto a buscar</label><input id="operationQuery" maxlength="500" placeholder="Clase, método, endpoint…"></div><div id="hunterField" hidden><p class="muted">Bug Hunter usa el proveedor LLM configurado y analiza fragmentos de código. No ejecuta ni modifica los repositorios.</p><label class="check-line"><input id="hunterConsent" type="checkbox"> Autorizo enviar fragmentos de los repositorios seleccionados al proveedor LLM.</label></div><button id="runOperation" class="button primary">Ejecutar</button></form><div class="operation-result"><p id="operationStatus" role="status"></p><div id="hunterResults" hidden></div><pre id="operationOutput" hidden></pre><button id="exportOperation" class="button secondary" hidden>Exportar JSON</button></div></section></section>
+  <section id="menuStep" hidden><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OPERACIONES</p><h1 id="menuTitle">Operaciones sobre tu selección</h1><p id="menuSelection" class="subtitle"></p></div><button id="backSelection" class="button secondary">← Cambiar selección</button></div><div id="menuRepositories" class="menu-repositories" aria-label="Repositorios de esta operación"></div><div class="menu-grid" id="operationCards"></div><section id="operationPanel" class="panel operation-panel" hidden><div class="panel-heading"><div><h2 id="operationTitle"></h2><p id="operationHint" class="muted"></p></div></div><form id="operationForm" class="operation-form"><div id="queryField" hidden><label for="operationQuery">Texto a buscar</label><input id="operationQuery" maxlength="500" placeholder="Clase, método, endpoint…"></div><div id="hunterField" hidden><p class="muted">Bug Hunter usa el proveedor LLM configurado y analiza fragmentos de código. No ejecuta ni modifica los repositorios.</p><label class="check-line"><input id="hunterConsent" type="checkbox"> Autorizo enviar fragmentos de los repositorios seleccionados al proveedor LLM.</label></div><button id="runOperation" class="button primary">Ejecutar</button></form><div class="operation-result"><section id="analysisProgress" class="analysis-progress" hidden><div class="progress-repo-head"><h3>Progreso del análisis</h3><span id="progressTime" class="muted"></span></div><p id="progressSummary" role="status" aria-live="polite"></p><progress id="progressBar" value="0" max="1" aria-label="Repositorios procesados"></progress><div id="progressRepos"></div></section><p id="operationStatus" role="status"></p><div id="hunterResults" hidden></div><pre id="operationOutput" hidden></pre><button id="exportOperation" class="button secondary" hidden>Exportar JSON</button></div></section></section>
   <footer class="footer"><span>Agent Studio</span><span>Conexión local · Solo lectura</span></footer>
 </main>
 </body>
