@@ -273,3 +273,7 @@ $env:AGENT_STUDIO_TOKEN
 ```
 
 Abre http://127.0.0.1:8001/studio e introduce el token. En Linux/macOS separa las rutas con dos puntos. La web explora archivos, busca símbolos Python, calcula impacto aproximado y consulta el proveedor LLM configurado previa autorización. No permite escrituras ni ejecución, tampoco mantiene contexto entre peticiones de chat. No la publiques en Internet ni detrás de un proxy: el resto de la API histórica no comparte esta autenticación. La redacción de secretos es heurística. Usa únicamente repositorios autorizados.
+
+### Inicio de Agent Studio con doble clic (Windows)
+
+Haz doble clic en `run-studio.bat`. El lanzador instala o actualiza las dependencias cuando es necesario, arranca un servidor exclusivo de Studio en 127.0.0.1 con un puerto libre y abre el navegador con un token temporal. No necesita GitLab ni introducir el token manualmente. Por defecto autoriza únicamente el propio repositorio Agent; configura `AGENT_STUDIO_ROOTS` en .env (rutas separadas por punto y coma) para trabajar con otros proyectos. Para usar IA configura también tu proveedor y modelo. Cierra la ventana del lanzador o pulsa Ctrl+C para detener el servidor. El servidor dedicado no expone las rutas antiguas de FastAPI. Requiere Python instalado y conexión a Internet para instalar dependencias la primera vez.
