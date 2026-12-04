@@ -2,6 +2,7 @@
 import os
 
 from ..activity_analysis import analyze_activity, summarize_group
+from ..github_activity import analyze_github_activity
 from ..communication.contracts import AgentSkipped
 from .context import AnalysisContext, AnalyzerAgent
 
@@ -14,7 +15,14 @@ class ActivityAnalysisAgent(AnalyzerAgent):
     optional = True
 
     def run(self, context: AnalysisContext) -> dict:
-        project_id = (context.data.get("repository_input") or {}).get("gitlab_project_id")
+        item = context.data.get("repository_input") or {}
+        if item.get("github_repository_id"):
+            if not os.getenv("GITHUB_TOKEN", "").strip():
+                raise AgentSkipped("Falta GITHUB_TOKEN para consultar el histórico.")
+            result = analyze_github_activity(item["github_repository_id"])
+            context.results[self.name] = result
+            return result
+        project_id = item.get("gitlab_project_id")
         if not project_id:
             raise AgentSkipped("El repositorio no procede de un grupo GitLab: no hay histórico de actividad disponible.")
         if not os.getenv("GITLAB_TOKEN", "").strip():
@@ -34,6 +42,6 @@ class GroupActivityAgent(AnalyzerAgent):
     def run(self, context: AnalysisContext) -> dict:
         result = summarize_group(context.data.get("repositories", []))
         if not result["repositories_with_data"]:
-            raise AgentSkipped("Ningún repositorio tiene histórico de actividad (solo disponible para grupos GitLab).")
+            raise AgentSkipped("Ningún repositorio tiene histórico de actividad (disponible para GitLab y GitHub).")
         context.results[self.name] = result
         return result

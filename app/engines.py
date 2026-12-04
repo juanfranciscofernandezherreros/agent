@@ -34,10 +34,30 @@ def _git_env(git_url: str, auth_token: str | None, auth_host: str | None):
     env = os.environ.copy()
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = f"http.https://{auth_host.lower()}/.extraheader"
-    encoded = base64.b64encode(f"oauth2:{auth_token}".encode("utf-8")).decode("ascii")
+    github_host = urlparse(os.getenv("GITHUB_BASE_URL", "https://github.com")).netloc.lower()
+    username = "x-access-token" if parsed_host == github_host and auth_token == os.getenv("GITHUB_TOKEN", "").strip() else "oauth2"
+    encoded = base64.b64encode(f"{username}:{auth_token}".encode("utf-8")).decode("ascii")
     env["GIT_CONFIG_VALUE_0"] = f"Authorization: Basic {encoded}"
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_CONFIG_COUNT"] = "2"
+    env["GIT_CONFIG_KEY_1"] = "http.followRedirects"
+    env["GIT_CONFIG_VALUE_1"] = "false"
     return env
+
+
+def github_clone_auth(git_url):
+    """Return GitHub PAT only for a URL on the configured HTTPS host."""
+    import os
+    from .github import github_settings
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if not token:
+        return None, None
+    parsed = urlparse(git_url)
+    configured = urlparse(os.getenv("GITHUB_BASE_URL", "https://github.com"))
+    if parsed.scheme != "https" or parsed.username or parsed.password or parsed.netloc.lower() != configured.netloc.lower():
+        return None, None
+    _, token, host = github_settings()
+    return token, host
 
 
 def remote_head(git_url: str, auth_token: str | None = None, auth_host: str | None = None) -> str | None:
@@ -76,7 +96,13 @@ def clone_repository(project_id: str, git_url: str, auth_token: str | None = Non
     except subprocess.TimeoutExpired:
         raise RuntimeError("El clonado superó el tiempo máximo permitido.")
     except subprocess.CalledProcessError as e:
-        raise RuntimeError(f"No se pudo clonar el repositorio: {(e.stderr or 'Error Git')[-1500:]}")
+        detail = (e.stderr or "Error Git")[-1500:]
+        if auth_token:
+            detail = detail.replace(auth_token, "[REDACTED]")
+            if env:
+                detail = detail.replace(env["GIT_CONFIG_VALUE_0"], "[REDACTED]")
+                detail = detail.replace(env["GIT_CONFIG_VALUE_0"].split()[-1], "[REDACTED]")
+        raise RuntimeError(f"No se pudo clonar el repositorio: {detail}")
     return dest
 
 def analyze_repository(path: Path) -> dict:

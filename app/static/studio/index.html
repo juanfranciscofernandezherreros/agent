@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Studio · GitLab / GitHub</title>
+  <link rel="stylesheet" href="/studio/assets/studio.css?v=9">
+  <script defer src="/studio/assets/studio.js?v=15"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></svg></span><span>Agent<span class="brand-light">Studio</span></span></div>
+    <div class="integration"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.4 13.1 20.2 5a.7.7 0 0 0-1.3-.1l-2.8 7.3H7.9L5.1 4.9a.7.7 0 0 0-1.3.1L1.6 13.1a2.1 2.1 0 0 0 .8 2.3L12 22l9.6-6.6a2.1 2.1 0 0 0 .8-2.3Z"/></svg> GitLab / GitHub</div>
+  </div>
+</header>
+<main class="gitlab-home">
+  <div id="selectionStep"><div class="page-heading">
+    <div><p class="eyebrow">WORKSPACE / REPOSITORIOS</p><h1>Repositorios</h1><p class="subtitle">Explora tus grupos y selecciona los proyectos con los que quieres trabajar.</p></div>
+    <button id="gitlabReload" class="button secondary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Actualizar grupos</button>
+  </div>
+  <form id="connect" class="connect-panel"><div><label for="token">Conectar Agent Studio</label><p class="muted">Introduce el token local del lanzador.</p></div><input id="token" type="password" placeholder="Token local" autocomplete="off" required><button class="button primary">Conectar</button></form>
+  <label for="repositoryProvider">Proveedor de repositorios</label><select id="repositoryProvider"><option value="gitlab">GitLab</option><option value="github">GitHub</option></select>
+  <div class="statusbar"><span id="statusDot" class="status-dot" data-state="idle" aria-hidden="true"></span><p id="gitlabStatus" role="status">Conectando…</p></div>
+  <div class="search-modes" role="group" aria-label="Modo de búsqueda"><button id="modeGroup" type="button" class="button secondary" aria-pressed="true">Por grupo</button><button id="modeGlobal" type="button" class="button secondary" aria-pressed="false">Por repositorio (todos los grupos)</button><button id="modeContent" type="button" class="button secondary" aria-pressed="false">Por contenido</button></div><div class="gitlab-grid" id="catalogGrid">
+    <section id="groupsPanel" class="panel groups-panel" aria-labelledby="groupHeading">
+      <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg></div><div><h2 id="groupHeading">Grupos</h2><p class="muted">Grupos, usuarios y organizaciones</p></div><span class="count" id="groupCount">0</span></div>
+      <div class="panel-tools"><label class="sr-only" for="groupSearch">Buscar grupo</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="groupSearch" type="search" placeholder="Buscar grupo…"></div></div>
+      <div id="gitlabGroups" class="gitlab-list" aria-label="Grupos disponibles"><div class="empty">Cargando grupos…</div></div>
+    </section>
+    <section class="panel projects-panel" aria-labelledby="projectTitle">
+      <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7"/></svg></div><div class="project-heading"><h2 id="projectTitle">Repositorios del grupo</h2><p id="groupPath" class="muted">Selecciona un grupo para empezar</p></div><span class="count" id="repoCount">0</span></div>
+      <div class="panel-tools"><label class="sr-only" for="projectSearch">Buscar repositorio</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="projectSearch" type="search" placeholder="Buscar repositorio…"></div><button id="globalSearch" type="button" class="button primary" hidden>Buscar en el proveedor</button><div class="gitlab-actions"><button id="continueTop" type="button" class="button primary small" hidden disabled>Continuar al microservicio →</button><button id="selectAll" class="button secondary small" disabled>Seleccionar visibles</button><button id="clearSelection" class="button ghost small" disabled>Quitar selección</button></div></div>
+      <div id="contentInfo" class="content-info" role="status" hidden></div><div id="gitlabProjects" class="gitlab-list" aria-label="Repositorios disponibles"><div class="empty">Selecciona un grupo de la lista.</div></div>
+      <div id="selectedTray" class="selected-tray" hidden><h3>Selección actual</h3><div id="selectedItems"></div></div><div class="panel-footer selection-footer"><span id="projectCount" aria-live="polite">0 repositorios · 0 seleccionados</span><button id="continueMenu" type="button" class="button primary" disabled>Continuar al menú <span aria-hidden="true">→</span></button></div>
+    </section>
+  </div>
+  </div>
+  <section id="menuStep" hidden><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OPERACIONES</p><h1 id="menuTitle">Operaciones sobre tu selección</h1><p id="menuSelection" class="subtitle"></p></div><button id="backSelection" class="button secondary">← Cambiar selección</button></div><div id="menuRepositories" class="menu-repositories" aria-label="Repositorios de esta operación"></div><div class="operation-groups" id="operationCards"></div><section id="operationPanel" class="panel operation-panel" hidden><div class="panel-heading"><div><h2 id="operationTitle"></h2><p id="operationHint" class="muted"></p></div></div><form id="operationForm" class="operation-form"><div id="queryField" hidden><label id="operationQueryLabel" for="operationQuery">Texto a buscar</label><input id="operationQuery" maxlength="500" placeholder="Clase, método, endpoint…"></div><div id="hunterField" hidden><p class="muted">Esta operación usa el proveedor LLM configurado y analiza fragmentos de código. No ejecuta ni modifica los repositorios.</p><label class="check-line"><input id="hunterConsent" type="checkbox"> Autorizo enviar fragmentos de los repositorios seleccionados al proveedor LLM.</label></div><div id="taskField" hidden><label for="customTask">Pregunta o tarea</label><textarea id="customTask" maxlength="12000" rows="4" placeholder="¿Cómo se valida un pago?"></textarea></div><div id="gitFields" hidden><div class="git-controls"><label>Microservicio<select id="gitProject"></select></label><label>Rama, etiqueta o commit<input id="gitRef" list="gitRefs" placeholder="Rama por defecto"></label><datalist id="gitRefs"></datalist><button id="gitLoadRefs" type="button" class="button secondary">Cargar ramas y etiquetas</button><label id="gitOtherField" hidden>Referencia de destino<input id="gitOther" list="gitRefs" placeholder="develop"></label><label id="gitPathField" hidden>Ruta de archivo o carpeta<input id="gitPath" maxlength="1000" placeholder="src/…"></label></div><div id="historyFields" class="git-controls" hidden><label>Desde<input id="gitSince" type="date"></label><label>Hasta<input id="gitUntil" type="date"></label><label>Autor, mensaje o hash (página actual)<input id="gitFilter" placeholder="Filtrar commits"></label><label><input id="gitAll" type="checkbox"> Todas las referencias</label><button id="gitBlame" type="button" class="button secondary">Git Blame del archivo</button></div></div><button id="runOperation" class="button primary">Ejecutar</button></form><div class="operation-result"><section id="analysisProgress" class="analysis-progress" hidden><div class="progress-repo-head"><h3>Progreso del análisis</h3><span id="progressTime" class="muted"></span></div><p id="progressSummary" role="status" aria-live="polite"></p><progress id="progressBar" value="0" max="1" aria-label="Repositorios procesados"></progress><div id="progressRepos"></div></section><p id="operationStatus" role="status"></p><div id="hunterResults" hidden></div><div id="gitResults" hidden></div><pre id="operationOutput" hidden></pre><button id="exportOperation" class="button secondary" hidden>Exportar JSON</button></div></section></section>
+  <footer class="footer"><span>Agent Studio</span><span>Conexión local · Solo lectura</span></footer>
+</main>
+</body>
+</html>

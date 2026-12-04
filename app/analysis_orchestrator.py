@@ -44,14 +44,19 @@ def run_group_analysis(group_id,name,repositories,clone_token=None,clone_host=No
         try:
             # Si el repositorio no ha cambiado: no se clona ni se analiza, y sus informes se copian tal cual.
             # Solo se actualiza su histórico de Git.
-            commit=engines.remote_head(item["git_url"],clone_token,clone_host) if analysis_cache.enabled() else None
+            token,host=clone_token,clone_host
+            if not item.get("gitlab_project_id") and not item.get("github_repository_id"):
+                github_token,github_host=engines.github_clone_auth(item["git_url"])
+                if github_token:
+                    token,host=github_token,github_host
+            commit=engines.remote_head(item["git_url"],token,host) if analysis_cache.enabled() else None
             cached=analysis_cache.load(item,commit)
             if cached:
                 context=AnalysisContext(repository=item["name"],store=store,results=cached[0],
                     data={**shared,"repository_input":item,"cached_reports":cached[2]})
                 supervisor.run(context,scope="repository",only=["activity_analysis","repository_report"])
             else:
-                member_id=str(uuid.uuid4()); source=clone_repository(member_id,item["git_url"],auth_token=clone_token,auth_host=clone_host)
+                member_id=str(uuid.uuid4()); source=clone_repository(member_id,item["git_url"],auth_token=token,auth_host=host)
                 context=AnalysisContext(root=source,repository=item["name"],store=store,data={**shared,"repository_input":item})
                 supervisor.run(context,scope="repository")
             _require(context,"repository_report",item["name"])

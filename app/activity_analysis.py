@@ -137,12 +137,14 @@ def analyze_activity(project_id, days: int | None = None, client: httpx.Client |
 def summarize_group(repositories: list[dict]) -> dict:
     """Ranking global a partir de la actividad de cada repositorio."""
     rows, pushers, committers, names = [], Counter(), Counter(), {}
+    github_partial = False
     missing = []
     for repo in repositories:
         activity = (repo.get("agent_insights") or {}).get("activity_analysis")
         if not activity:
             missing.append(repo.get("name"))
             continue
+        github_partial = github_partial or activity.get("source") == "github_api"
         top = activity["pushes"].get("top_user") or {}
         rows.append({"repository": repo.get("name"), "recent_branches": activity["branches"]["recent"],
                      "total_branches": activity["branches"]["total"], "commits": activity["commits"]["total"],
@@ -172,5 +174,6 @@ def summarize_group(repositories: list[dict]) -> dict:
         "top_pushers": by_pusher, "top_pusher": by_pusher[0] if by_pusher else None,
         "top_committers": _ranking(committers),
         "limitations": ["Los rankings por usuario suman los 15 primeros de cada repositorio; la cola larga puede quedar infrarrepresentada.",
-                        "Autores de commits y usuarios de push son identidades distintas (nombre en Git frente a cuenta de GitLab)."],
+                        "Autores de commits y usuarios de push son identidades distintas (nombre en Git frente a cuenta del proveedor)."] +
+                        (["GitHub: pushes observados, cobertura parcial; ramas y commits pueden estar truncados. Consulta el informe por repositorio."] if github_partial else []),
     }
