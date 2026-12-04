@@ -10,6 +10,7 @@ from .agent_runtime import TrustedRuntime, tinker_command, check_development
 from .agent_sessions import SessionStore
 from .agent_planning import Plan
 from .agent_checkpoints import Checkpoints
+from .agent_sandbox import run_sandbox
 from .llm import LLMClient, LLMError, settings_from_env, render
 
 
@@ -24,6 +25,7 @@ def main():
     parser.add_argument("--tinker", action="store_true")
     parser.add_argument("--docker-service", default="")
     parser.add_argument("--mode", choices=["read", "write", "runtime"])
+    parser.add_argument("--sandbox-image", help="ID sha256 de imagen Docker local de confianza")
     parser.add_argument("--persist", action="store_true")
     parser.add_argument("--resume")
     parser.add_argument("--max-steps", type=int, default=20, choices=range(1, 101))
@@ -45,12 +47,18 @@ def main():
         parser.error("Modo inválido")
     if mode != "read" and not approve("Habilitar modificaciones en repositorio de confianza: " + str(root)):
         return 0
-    if mode == "runtime" and not approve("Runtime sin aislamiento: puede acceder al sistema y a la red."):
+    if mode == "runtime" and not args.sandbox_image and not approve("Runtime sin aislamiento: puede acceder al sistema y a la red."):
         return 0
     if not approve("El proveedor LLM recibirá instrucciones y fragmentos del proyecto. La redacción de secretos no es infalible."):
         return 0
+    def runtime(action):
+        if args.sandbox_image:
+            if action["action"] != "command":
+                raise PermissionError("Tinker no está disponible en modo sandbox")
+            return run_sandbox(root, args.sandbox_image, action["argv"], approve)
+        return TrustedRuntime(root, approve, service)(action)
     core = AgentCore(root, allow_write=mode != "read", allow_runtime=mode == "runtime",
-                     approve=approve, runtime=TrustedRuntime(root, approve, service))
+                     approve=approve, runtime=runtime)
     checkpoints = Checkpoints(root)
     store = None
     sid = None
@@ -119,7 +127,7 @@ def main():
             except LLMError as exc:
                 print("Error LLM:", str(exc))
                 break
-            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
                 history.append({"error": str(exc)[:1000]})
                 print("Error de herramienta; revisando")
                 if store:
