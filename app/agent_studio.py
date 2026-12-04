@@ -320,7 +320,7 @@ def sdd_run(payload: SDDRequest):
 
 
 class GitLabSDDRequest(BaseModel):
-    group_id: int = Field(gt=0)
+    group_id: int | None = Field(default=None,gt=0)
     project_ids: list[int] = Field(min_length=1,max_length=20)
     use_llm: bool = False
     consent: bool = False
@@ -361,7 +361,7 @@ def studio_gitlab_sdd(payload: GitLabSDDRequest):
 
 
 class DownloadSelection(BaseModel):
-    group_id: int = Field(gt=0)
+    group_id: int | None = Field(default=None,gt=0)
     project_ids: list[int] = Field(min_length=1,max_length=100)
     query: str | None = Field(default=None,max_length=500)
     choose_folder: bool = False
@@ -421,7 +421,7 @@ def studio_tinker(payload: TinkerRequest):
 
 
 class BugHunterSelection(BaseModel):
-    group_id: int = Field(gt=0)
+    group_id: int | None = Field(default=None,gt=0)
     project_ids: list[int] = Field(min_length=1,max_length=20)
     consent: bool = False
 
@@ -443,3 +443,14 @@ def studio_bug_hunter(payload: BugHunterSelection):
         raise HTTPException(502,"No se pudo iniciar Bug Hunter")
     finally:
         LOCK.release()
+
+
+@router.get("/api/gitlab/projects/search", dependencies=[Depends(authorize)])
+def studio_search_projects(q: str):
+    from .studio_gitlab import search_projects
+    try:
+        return search_projects(q)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    except Exception:
+        raise HTTPException(502,"No se pudo completar la búsqueda global de GitLab")
