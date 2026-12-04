@@ -358,3 +358,53 @@ def studio_gitlab_sdd(payload: GitLabSDDRequest):
         raise HTTPException(502,"No se pudo iniciar el análisis GitLab")
     finally:
         LOCK.release()
+
+
+class DownloadSelection(BaseModel):
+    group_id: int = Field(gt=0)
+    project_ids: list[int] = Field(min_length=1,max_length=100)
+    query: str | None = Field(default=None,max_length=500)
+
+@router.post("/api/gitlab/download", dependencies=[Depends(authorize)])
+def studio_download(payload: DownloadSelection):
+    from .studio_gitlab import download_selected
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return download_selected(payload.group_id,payload.project_ids,payload.query)
+    except (ValueError,RuntimeError,OSError):
+        raise HTTPException(400,"Selección o configuración inválida")
+    finally:
+        LOCK.release()
+
+@router.get("/api/models", dependencies=[Depends(authorize)])
+def studio_models():
+    from .llm import list_models
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return {"models":list_models()}
+    except (ValueError,LLMError):
+        raise HTTPException(400,"Comprueba la configuración del proveedor LLM")
+    finally:
+        LOCK.release()
+
+class TinkerRequest(BaseModel):
+    workspace: int
+    code: str = Field(min_length=1,max_length=12000)
+    approved: bool = False
+
+@router.post("/api/tinker", dependencies=[Depends(authorize)])
+def studio_tinker(payload: TinkerRequest):
+    from .agent_runtime import TrustedRuntime
+    if os.getenv("AGENT_STUDIO_TINKER")!="1" or not payload.approved:
+        raise HTTPException(403,"Tinker local requiere habilitación explícita y confirmación")
+    core = core_for(payload.workspace)
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return TrustedRuntime(core.root,approve=lambda _:True)({"action":"tinker","code":payload.code})
+    except (OSError,ValueError,RuntimeError):
+        raise HTTPException(400,"Tinker rechazado: revisa PHP y el entorno SQLite de desarrollo")
+    finally:
+        LOCK.release()
