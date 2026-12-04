@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Studio · GitLab</title>
   <link rel="stylesheet" href="/studio/assets/studio.css?v=4">
-  <script defer src="/studio/assets/studio.js?v=6"></script>
+  <script defer src="/studio/assets/studio.js?v=7"></script>
 </head>
 <body>
 <header class="topbar">
@@ -35,7 +35,7 @@
     </section>
   </div>
   </div>
-  <section id="menuStep" hidden><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OPERACIONES</p><h1>Operaciones sobre tu selección</h1><p id="menuSelection" class="subtitle"></p></div><button id="backSelection" class="button secondary">← Cambiar selección</button></div><div class="menu-grid" id="operationCards"></div><section id="operationPanel" class="panel operation-panel" hidden><div class="panel-heading"><div><h2 id="operationTitle"></h2><p id="operationHint" class="muted"></p></div></div><form id="operationForm" class="operation-form"><div id="queryField" hidden><label for="operationQuery">Texto a buscar</label><input id="operationQuery" maxlength="500" placeholder="Clase, método, endpoint…"></div><div id="llmField" hidden><label class="check-line"><input id="useLLM" type="checkbox"> Incluir agentes LLM</label><label class="check-line"><input id="providerConsent" type="checkbox"> Autorizo enviar evidencias al proveedor LLM configurado</label></div><button id="runOperation" class="button primary">Ejecutar</button></form><div class="operation-result"><p id="operationStatus" role="status"></p><pre id="operationOutput" hidden></pre><button id="exportOperation" class="button secondary" hidden>Exportar JSON</button></div></section></section>
+  <section id="menuStep" hidden><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OPERACIONES</p><h1>Operaciones sobre tu selección</h1><p id="menuSelection" class="subtitle"></p></div><button id="backSelection" class="button secondary">← Cambiar selección</button></div><div class="menu-grid" id="operationCards"></div><section id="operationPanel" class="panel operation-panel" hidden><div class="panel-heading"><div><h2 id="operationTitle"></h2><p id="operationHint" class="muted"></p></div></div><form id="operationForm" class="operation-form"><div id="queryField" hidden><label for="operationQuery">Texto a buscar</label><input id="operationQuery" maxlength="500" placeholder="Clase, método, endpoint…"></div><button id="runOperation" class="button primary">Ejecutar</button></form><div class="operation-result"><p id="operationStatus" role="status"></p><pre id="operationOutput" hidden></pre><button id="exportOperation" class="button secondary" hidden>Exportar JSON</button></div></section></section>
   <footer class="footer"><span>Agent Studio</span><span>Conexión local · Solo lectura</span></footer>
 </main>
 </body>
