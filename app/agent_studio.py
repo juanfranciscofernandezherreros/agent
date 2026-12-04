@@ -317,3 +317,44 @@ def sdd_run(payload: SDDRequest):
         raise HTTPException(400,"Configuración o consentimiento SDD inválido")
     finally:
         LOCK.release()
+
+
+class GitLabSDDRequest(BaseModel):
+    group_id: int = Field(gt=0)
+    project_ids: list[int] = Field(min_length=1,max_length=20)
+    use_llm: bool = False
+    consent: bool = False
+
+@router.get("/api/gitlab/groups", dependencies=[Depends(authorize)])
+def studio_gitlab_groups():
+    from .studio_gitlab import groups
+    try:
+        return {"groups":groups()}
+    except (ValueError,RuntimeError,OSError):
+        raise HTTPException(400,"No se pudo consultar GitLab. Comprueba GITLAB_BASE_URL, GITLAB_TOKEN y permisos.")
+    except Exception:
+        raise HTTPException(502,"Error de conexión con GitLab")
+
+@router.get("/api/gitlab/groups/{group_id}/projects", dependencies=[Depends(authorize)])
+def studio_gitlab_projects(group_id: int):
+    from .studio_gitlab import projects
+    try:
+        return {"projects":projects(group_id)}
+    except (ValueError,RuntimeError,OSError):
+        raise HTTPException(400,"Grupo no accesible o configuración GitLab incorrecta")
+    except Exception:
+        raise HTTPException(502,"Error de conexión con GitLab")
+
+@router.post("/api/gitlab/sdd", dependencies=[Depends(authorize)])
+def studio_gitlab_sdd(payload: GitLabSDDRequest):
+    from .studio_gitlab import analyze_selected
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return analyze_selected(payload.group_id,payload.project_ids,payload.use_llm,payload.consent)
+    except (ValueError,RuntimeError):
+        raise HTTPException(400,"Selección, permisos o consentimiento no válidos")
+    except Exception:
+        raise HTTPException(502,"No se pudo iniciar el análisis GitLab")
+    finally:
+        LOCK.release()
