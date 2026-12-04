@@ -10,19 +10,19 @@ This development branch extends the read-only analyzer with a separate opt-in de
 | Per-file undo | Session-local implementation; concurrency and persistent checkpoints pending |
 | Docker runner | Experimental, partial read-only copy; integration tests and output limits pending |
 | Tinker | Captured output, restrictive SQLite preflight; actual runtime connection verification pending |
-| Semantic graph and incremental indexing | Pending |
+| Semantic graph and incremental indexing | Initial Python AST graph; incremental indexing pending |
 | Autonomous Bug Hunter | Pending |
 | Repair and independent validation | Pending |
 | Test generation | Pending |
 | Database intelligence | Pending |
-| Multi-repository impact analysis | Pending |
-| Agent Studio UI | Pending |
+| Multi-repository impact analysis | Initial single-repository Python imports; cross-repository pending |
+| Agent Studio UI | Initial authenticated local read-only UI; browser and integration validation pending |
 | Model routing and budget accounting | Pending |
-| Agent delegation and collaboration | Pending |
+| Agent delegation and collaboration | 11 specialist prompt profiles; delegation pending |
 | MCP integration | Pending |
 | Environment provisioning | Pending |
 | PR review | Pending |
-| Historical quality comparisons | Pending |
+| Historical quality comparisons | Comparison primitives; persistence and UI pending |
 | Migration workflows | Pending |
 | Living documentation | Pending |
 | Business rule extraction | Pending |
