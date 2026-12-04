@@ -78,3 +78,25 @@ h2 { font-size: 17px; line-height: 1.35; margin: 0; font-weight: 650; }
 @media (max-width: 1050px) { .gitlab-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; } .panel-heading { padding: 17px; } .panel-tools { padding: 13px; } }
 @media (max-width: 740px) { .gitlab-home { padding-top: 24px; } .topbar-inner { min-height: 60px; } .gitlab-grid { grid-template-columns: minmax(0, 1fr); } .page-heading { align-items: flex-start; flex-direction: column; gap: 15px; } .connect-panel { flex-direction: column; align-items: stretch; } .gitlab-list { min-height: 180px; max-height: 45vh; } .projects-panel .gitlab-list { min-height: 220px; max-height: 60vh; } .panel-tools { gap: 10px; } .gitlab-actions { flex: 1 1 100%; } .gitlab-actions button { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.selection-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.menu-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.operation-card { display:flex; align-items:flex-start; gap:15px; min-height:115px; padding:22px; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; text-align:left; }
+.operation-card:hover:not(:disabled), .operation-card[aria-pressed="true"] { border-color:#647bb9; background:#1b2840; }
+.operation-number { flex:0 0 42px; height:42px; display:grid; place-items:center; border-radius:10px; background:#26365a; color:#b6c5ff; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
+.operation-card .row-text strong { font-size:16px; margin:1px 0 6px; }
+.operation-card .row-text small { font-size:13px; line-height:1.55; }
+.operation-panel { margin-top:24px; }
+.operation-form { padding:24px; display:grid; gap:18px; max-width:860px; width:100%; }
+.operation-form label { display:block; font-size:13px; margin-bottom:8px; color:var(--muted); font-weight:550; }
+.operation-form input:not([type=checkbox]), .operation-form textarea, .operation-form select { display:block; width:100%; min-width:0; border:1px solid var(--border); border-radius:8px; padding:12px; background:var(--bg); color:var(--text); font:inherit; }
+.operation-form textarea { resize:vertical; }
+.operation-form .check-line { display:flex; align-items:flex-start; gap:9px; color:var(--text); }
+.check-line input { flex:0 0 17px; width:17px; height:17px; accent-color:var(--accent); margin:2px 0 0; }
+.operation-form .button { justify-self:start; }
+.operation-result { padding:0 24px 24px; }
+.operation-result p { color:var(--muted); font-size:13px; }
+.operation-result pre { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:60vh; overflow:auto; font-size:12px; }
+.warning { color:#efc678; font-size:13px; }
+@media(max-width:1050px){.menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.menu-grid{grid-template-columns:minmax(0,1fr)}.operation-card{min-height:90px;padding:17px}.operation-form,.operation-result{padding:16px}.selection-footer .button{width:100%}}
