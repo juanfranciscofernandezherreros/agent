@@ -8,6 +8,8 @@ from . import config
 from .agent_core import AgentCore, safe_path, tool_catalog, validate_action
 from .agent_runtime import TrustedRuntime, tinker_command, check_development
 from .agent_sessions import SessionStore
+from .agent_planning import Plan
+from .agent_checkpoints import Checkpoints
 from .llm import LLMClient, LLMError, settings_from_env, render
 
 
@@ -49,6 +51,7 @@ def main():
         return 0
     core = AgentCore(root, allow_write=mode != "read", allow_runtime=mode == "runtime",
                      approve=approve, runtime=TrustedRuntime(root, approve, service))
+    checkpoints = Checkpoints(root)
     store = None
     sid = None
     history = []
@@ -69,6 +72,12 @@ def main():
               "No afirmes pruebas ejecutadas sin resultados. No pidas secretos. Herramientas: " + json.dumps(catalog))
     while True:
         task = input("Tarea (vacío para salir, /multi para varias líneas): ").strip()
+        if task == "/undo":
+            try:
+                print(checkpoints.undo(approve))
+            except (OSError, ValueError) as exc:
+                print(str(exc))
+            continue
         if task == "/multi":
             lines = []
             while True:
@@ -82,12 +91,31 @@ def main():
         history.append({"task": task})
         if store:
             store.append(sid, "task", {"task": task})
+        try:
+            raw_plan = client.complete_text("Devuelve JSON con steps: lista de 1 a 12 pasos breves. No ejecutes herramientas.", render({"task": task}, 12000))
+            plan = Plan(json.loads(raw_plan)["steps"])
+            print("Plan:", render(plan.status(), 8000))
+        except (LLMError, ValueError, KeyError, TypeError):
+            plan = Plan(["Investigar y responder con evidencias"])
         for step in range(args.max_steps):
             print(f"Paso {step + 1}/{args.max_steps}")
             try:
-                response = client.complete_text(system, render({"task": task, "history": history[-12:]}, 48000))
+                response = client.complete_text(system, render({"task": task, "history": history[-12:], "plan": plan.status()}, 48000))
                 action = validate_action(json.loads(response))
+                before = None
+                target = None
+                if action["action"] == "write" and core.allow_write:
+                    target = safe_path(root, action["path"])
+                    if len(checkpoints.entries) >= checkpoints.limit:
+                        raise ValueError("Límite de checkpoints; usa /undo o reinicia")
+                    if target.exists():
+                        from .agent_core import MAX_FILE
+                        if not target.is_file() or target.stat().st_size > MAX_FILE:
+                            raise ValueError("Archivo no apto para checkpoint")
+                        before = target.read_bytes()
                 result = core.execute(action)
+                if target is not None and result.get("status") == "written":
+                    checkpoints.record(action["path"], before, action["content"].encode("utf-8"))
             except LLMError as exc:
                 print("Error LLM:", str(exc))
                 break
