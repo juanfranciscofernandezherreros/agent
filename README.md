@@ -259,3 +259,17 @@ El agente personalizado utiliza un registro común de herramientas, búsqueda li
 ```
 
 Escribe /multi y termina con /end para instrucciones multilínea. La persistencia es opcional: conserva tareas, resúmenes redactados y nombres de herramientas en SQLite, no las salidas completas. No introduzcas secretos. El registro no es una auditoría de seguridad inmutable. El análisis estático existente sigue separado.
+
+
+## Agent Studio (interfaz web experimental)
+
+Configura explícitamente los repositorios permitidos y un token local aleatorio de al menos 24 caracteres. En PowerShell:
+
+```powershell
+$env:AGENT_STUDIO_ROOTS = "C:\proyectos\mi-app;C:\proyectos\otro-servicio"
+$env:AGENT_STUDIO_TOKEN = (.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))")
+$env:AGENT_STUDIO_TOKEN
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+Abre http://127.0.0.1:8001/studio e introduce el token. En Linux/macOS separa las rutas con dos puntos. La web explora archivos, busca símbolos Python, calcula impacto aproximado y consulta el proveedor LLM configurado previa autorización. No permite escrituras ni ejecución, tampoco mantiene contexto entre peticiones de chat. No la publiques en Internet ni detrás de un proxy: el resto de la API histórica no comparte esta autenticación. La redacción de secretos es heurística. Usa únicamente repositorios autorizados.
