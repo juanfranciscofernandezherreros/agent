@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
-from .gitlab import gitlab_settings, list_accessible_groups, list_group_projects
+from .gitlab import gitlab_settings, list_accessible_groups, list_group_projects, search_group_projects, get_selected_group_projects
 from .engines import validate_git_url, _git_env
 from .studio_sdd import run_analysis
 from .llm import agents_enabled
@@ -24,7 +24,7 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hu
     if not project_ids or len(project_ids)>20 or len(set(project_ids))!=len(project_ids):
         raise ValueError("Selecciona entre 1 y 20 repositorios distintos")
     _, token, host = gitlab_settings()
-    available = {p["gitlab_project_id"]:p for p in list_group_projects(str(group_id),allow_empty=True)}
+    available = {p["gitlab_project_id"]:p for p in (get_selected_group_projects(project_ids) if group_id is None else list_group_projects(str(group_id),allow_empty=True))}
     if any(pid not in available for pid in project_ids):
         raise ValueError("Repositorio no accesible en el grupo seleccionado")
     reports = []
@@ -74,7 +74,7 @@ def download_selected(group_id, project_ids, query=None, destination=None):
     if query is not None and (not query.strip() or len(query)>500):
         raise ValueError("Consulta inválida")
     _, token, host = gitlab_settings()
-    available = {p["gitlab_project_id"]:p for p in list_group_projects(str(group_id),allow_empty=True)}
+    available = {p["gitlab_project_id"]:p for p in (get_selected_group_projects(project_ids) if group_id is None else list_group_projects(str(group_id),allow_empty=True))}
     if any(pid not in available for pid in project_ids):
         raise ValueError("Repositorio no accesible")
     base = Path(destination).resolve(strict=True) if destination is not None else WORKSPACES_DIR
@@ -111,3 +111,8 @@ def download_selected(group_id, project_ids, query=None, destination=None):
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
             results.append({"id":pid,"name":project["name"],"status":"FAILED"})
     return {"repositories":results,"folder":str(folder),"status":"COMPLETED" if all(x["status"]=="DOWNLOADED" for x in results) else "PARTIAL"}
+
+
+def search_projects(query):
+    items,truncated = search_group_projects(query)
+    return {"projects":[{"id":p["gitlab_project_id"],"name":p["name"]} for p in items],"truncated":truncated}
