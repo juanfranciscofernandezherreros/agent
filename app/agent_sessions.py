@@ -56,3 +56,17 @@ class SessionStore:
             rows = con.execute("SELECT kind,payload FROM events WHERE session=? ORDER BY seq DESC LIMIT ?",
                                (session_id, min(max(limit, 1), 100))).fetchall()
         return [{"kind": k, "payload": json.loads(p)} for k, p in reversed(rows)]
+
+    def list_for(self, root: Path):
+        with closing(self.connect()) as con:
+            rows = con.execute("SELECT id,created FROM sessions WHERE root=? ORDER BY created DESC LIMIT 100",
+                               (str(root.resolve()),)).fetchall()
+        return [{"id": sid, "created": created} for sid, created in rows]
+
+    def delete(self, root: Path, session_id: str):
+        with closing(self.connect()) as con, con:
+            row = con.execute("SELECT root FROM sessions WHERE id=?", (session_id,)).fetchone()
+            if not row or row[0] != str(root.resolve()):
+                raise ValueError("Sesión inexistente o de otro repositorio")
+            con.execute("DELETE FROM events WHERE session=?", (session_id,))
+            con.execute("DELETE FROM sessions WHERE id=?", (session_id,))
