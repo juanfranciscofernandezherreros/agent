@@ -5,9 +5,11 @@ function status(message,state="ready"){$("gitlabStatus").textContent=message;$("
 function empty(host,message){const el=document.createElement("div");el.className="empty";el.textContent=message;host.append(el);}
 function rowIcon(kind){const box=document.createElement("span");box.className="row-icon";box.setAttribute("aria-hidden","true");const ns="http://www.w3.org/2000/svg";const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");const path=document.createElementNS(ns,"path");path.setAttribute("d",kind==="folder"?"M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z":"M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7");svg.append(path);box.append(svg);return box;}
 function rowText(name,path){const box=document.createElement("span");box.className="row-text";const title=document.createElement("strong");title.textContent=name;box.append(title);if(path&&path!==name){const detail=document.createElement("small");detail.textContent=path;box.append(detail);}return box;}
+function canContinue(){return !busy && groupId!==null && selected.size>0;}
+function syncContinue(){const button=$("continueMenu");button.disabled=!canContinue();button.textContent=selected.size?"Continuar al menú ("+selected.size+") →":"Selecciona un repositorio para continuar";}
 function controls(){
  const ready=!!token&&!busy;
- $("continueMenu").disabled=!ready||!groupId||!selected.size;
+ syncContinue();
  $("backSelection").disabled=busy;
  $("runOperation").disabled=!ready;
  for(const button of $("operationCards").querySelectorAll("button"))button.disabled=!ready;
@@ -47,14 +49,14 @@ function renderProjects(){
  const host=$("gitlabProjects");host.replaceChildren();
  for(const project of visibleProjects()){
   const label=document.createElement("label");label.className="gitlab-project";
-  const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=selected.has(project.id);
-  checkbox.addEventListener("change",()=>{if(checkbox.checked)selected.add(project.id);else selected.delete(project.id);updateCount();controls();});
+  const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=String(project.id);checkbox.checked=selected.has(project.id);
+  checkbox.addEventListener("change",()=>{if(checkbox.checked)selected.add(project.id);else selected.delete(project.id);updateCount();syncContinue();controls();});
   label.append(checkbox,rowIcon("repo"),rowText(project.name.split("/").pop(),project.name));host.append(label);
  }
  if(!host.children.length)empty(host,groupId===null?"Selecciona un grupo de la lista.":busy?"Cargando repositorios…":"No hay repositorios que mostrar.");
  updateCount();controls();
 }
-function updateCount(){$("repoCount").textContent=projects.length;$("projectCount").textContent=projects.length+" repositorios · "+selected.size+" seleccionados";}
+function updateCount(){$("repoCount").textContent=projects.length;$("projectCount").textContent=projects.length+" repositorios · "+selected.size+" seleccionados";syncContinue();}
 async function loadGroups(){
  groups=[];projects=[];groupId=null;selected.clear();$("projectTitle").textContent="Repositorios del grupo";$("groupPath").textContent="Selecciona un grupo para empezar";$("projectSearch").value="";renderGroups();renderProjects();status("Cargando grupos de GitLab…","busy");
  const data=await request("gitlab/groups");groups=data.groups;renderGroups();status(groups.length+" grupos accesibles.");
@@ -86,7 +88,7 @@ for(const [id,title,description] of menu){
  const info=rowText(title,description);button.append(number,info);button.addEventListener("click",()=>operation(()=>chooseOperation(id)));$("operationCards").append(button);
 }
 $("continueMenu").addEventListener("click",()=>{
- if(!selected.size||busy)return;
+ if(!canContinue())return;
  $("selectionStep").hidden=true;$("menuStep").hidden=false;
  $("menuSelection").textContent=groups.find(g=>g.id===groupId)?.full_path+" · "+selected.size+" repositorios seleccionados";
  $("operationPanel").hidden=true;activeOperation=0;lastResult=null;window.scrollTo(0,0);
