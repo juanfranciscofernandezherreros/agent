@@ -215,3 +215,27 @@ def findings(workspace: int):
         return scan_findings(core.root)
     finally:
         LOCK.release()
+
+
+class TeamRequest(BaseModel):
+    workspace: int
+    task: str = Field(min_length=1,max_length=12000)
+    profiles: list[str] = Field(min_length=1,max_length=3)
+    consent: bool = False
+
+@router.post("/api/team", dependencies=[Depends(authorize)])
+def team(payload: TeamRequest):
+    from .agent_team import investigate_team
+    if not payload.consent:
+        raise HTTPException(400, "Autoriza el envío al proveedor LLM")
+    if len(set(payload.profiles)) != len(payload.profiles) or any(p not in PROFILES for p in payload.profiles):
+        raise HTTPException(400, "Perfiles inválidos")
+    core = core_for(payload.workspace)
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429, "Studio ocupado")
+    try:
+        return investigate_team(core, LLMClient(settings_from_env()), payload.task, payload.profiles)
+    except LLMError:
+        raise HTTPException(502, "Error del proveedor LLM")
+    finally:
+        LOCK.release()
