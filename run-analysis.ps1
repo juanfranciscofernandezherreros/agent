@@ -13,7 +13,9 @@ param(
     # Descarga todos los repositorios del grupo sin analizar.
     [switch]$DownloadOnly,
     [switch]$Search,
-    [string]$SearchText = ""
+    [string]$SearchText = "",
+    [switch]$CustomAgent,
+    [switch]$Tinker
 )
 
 $ErrorActionPreference = "Stop"
@@ -116,6 +118,8 @@ try {
             Write-Host "3. Buscar texto en repositorios seleccionados (descargar primero)"
             Write-Host "4. Analizar repositorio local"
             Write-Host "5. Listar modelos LLM"
+            Write-Host "6. Agent personalizado (repositorio local)"
+            Write-Host "7. Laravel Tinker (repositorio local)"
             Write-Host "0. Salir"
             $Choice = (Read-Host "Selecciona una opcion").Trim()
             switch ($Choice) {
@@ -124,11 +128,14 @@ try {
                 "3" { $Search = $true }
                 "4" { $LocalPath = (Read-Host "Ruta del repositorio local").Trim().Trim('"'); if (-not $LocalPath) { $Choice = "" } }
                 "5" { $ListModels = $true }
+                "6" { $LocalPath = (Read-Host "Ruta del repositorio local").Trim().Trim('"'); if ($LocalPath) { $CustomAgent = $true } else { $Choice = "" } }
+                "7" { $LocalPath = (Read-Host "Ruta del repositorio local").Trim().Trim('"'); if ($LocalPath) { $Tinker = $true } else { $Choice = "" } }
                 "0" { exit 0 }
                 default { Write-Host "Opcion no valida." -ForegroundColor Yellow }
             }
-        } until ($Choice -in @("1","2","3","4","5"))
+        } until ($Choice -in @("1","2","3","4","5","6","7"))
     }
+    if (($CustomAgent -or $Tinker) -and (-not $LocalPath -or ($CustomAgent -and $Tinker) -or $DownloadOnly -or $Search -or $SearchText -or $ListModels)) { throw "Selecciona un modo local y una carpeta." }
     if ($SearchText) { $Search = $true }
     if ($DownloadOnly -and $Search) { throw "Selecciona DownloadOnly o Search, no ambos." }
     if (Test-Path -LiteralPath (Join-Path $Root ".env")) { Read-DotEnv (Join-Path $Root ".env") } elseif ([string]::IsNullOrWhiteSpace($LocalPath) -or $ListModels) { Read-DotEnv (Join-Path $Root ".env") }
@@ -196,6 +203,13 @@ try {
 
     if ($ListModels) {
         & $Python -m app.llm --models
+        exit $LASTEXITCODE
+    }
+
+    if ($CustomAgent -or $Tinker) {
+        $AgentArgs = @("-m", "app.custom_agent_cli", "--local-path", $LocalPath)
+        if ($Tinker) { $AgentArgs += "--tinker" }
+        & $Python @AgentArgs
         exit $LASTEXITCODE
     }
 
