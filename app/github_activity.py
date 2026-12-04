@@ -57,7 +57,7 @@ def analyze_github_activity(repository_id, days=None, client=None, now=None):
         # Deduplicate commit SHAs across all observed branch tips, bounded by a global budget.
         commits, partial, requests = {}, branches_partial, 0
         try:
-            for ref in dict.fromkeys(refs or [meta.get("default_branch")]):
+            for ref in dict.fromkeys([meta.get("default_branch")] + refs):
                 if not ref:
                     continue
                 for page in range(1, 51):
@@ -120,6 +120,10 @@ def analyze_github_activity(repository_id, days=None, client=None, now=None):
             client.close()
     if len(errors) >= 3 and not result["branches"]["total"] and not result["commits"]["total"] and not result["pushes"]["available"]:
         raise RuntimeError("GitHub no devolvió actividad: " + " | ".join(errors))
+    if any(e.startswith("Ramas:") for e in errors):
+        result["branches"]["truncated"] = True
+    if any(e.startswith("Commits:") for e in errors):
+        result["commits"]["truncated"] = True
     result["errors"] = errors
     result["limitations"] = [
         f"Ventana solicitada: {days} días. GitHub solo devuelve eventos visibles y recientes; los pushes son siempre una cobertura parcial, no un total histórico.",

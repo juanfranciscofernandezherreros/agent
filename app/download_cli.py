@@ -96,6 +96,12 @@ def main():
                 group = str(groups[int(choice)-1]["id"])
             else:
                 raise ValueError("Seleccion de grupo no valida.")
+        if args.provider == "github" and group == "~url":
+            from .github import manual_scope
+            value = input("URL HTTPS de GitHub u owner/repo (Enter para cancelar): ").strip()
+            if not value:
+                return 0
+            group = manual_scope(value)
         return download_group(group, search=args.search or bool(args.text), text=args.text, provider=args.provider)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

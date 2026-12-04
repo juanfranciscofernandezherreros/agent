@@ -25,12 +25,12 @@ Todos los documentos son HTML estático con enlaces relativos: la carpeta `repor
 
 ## Puesta en marcha
 
-Requisitos: Windows con PowerShell 5.1 o superior, Python 3.10 o superior, Git for Windows y un token de GitLab con permisos `read_api` y `read_repository`.
+Requisitos: Windows con PowerShell 5.1 o superior, Python 3.10 o superior, Git for Windows y un token de lectura de GitLab (`read_api`, `read_repository`) o GitHub ([configuración](#github-configurar-token-y-owner)).
 
 1. Clona este repositorio.
 2. Haz doble clic en `run-analysis.bat`.
-3. La primera vez se crea `.env` y se abre en el Bloc de notas: pon tu `GITLAB_TOKEN` (y `GITLAB_BASE_URL` si tu GitLab no es gitlab.com), guarda y cierra.
-4. Agent obtiene de GitLab y muestra la lista de grupos y subgrupos accesibles. Si `GITLAB_GROUP_ID` está configurado, Enter lo mantiene como opción predeterminada; puedes elegir otro grupo.
+3. La primera vez se crea `.env` y se abre en el Bloc de notas: pon tu `GITLAB_TOKEN` o `GITHUB_TOKEN` (consulta la configuración de cada proveedor), guarda y cierra.
+4. Selecciona GitLab o GitHub. Agent muestra los grupos u owners accesibles. Si `GITLAB_GROUP_ID` está configurado, Enter lo mantiene como opción predeterminada; puedes elegir otro grupo.
 5. Elige todos los repositorios/microservicios del grupo o selecciona algunos por número. También puedes indicar directamente el ID del grupo en la línea de comandos para omitir la selección de grupo.
 
 El lanzador se encarga del resto: prepara el entorno Python, instala dependencias, arranca la API local, permite seleccionar grupo y repositorios/microservicios y abre la documentación.
@@ -146,7 +146,7 @@ Para añadir un análisis nuevo, crea una clase que herede de `AnalyzerAgent` en
 - **La puntuación de calidad es orientativa.** Sirve para comparar servicios entre sí; no es una certificación ni una probabilidad de fallo.
 - **El análisis de Java es heurístico.** No sustituye al compilador y puede perder o malinterpretar construcciones complejas.
 - **Las relaciones entre servicios son candidatas.** Que un servicio produzca en un topic y otro consuma de uno con el mismo nombre no demuestra que estén conectados ni que sus mensajes sean compatibles.
-- **El histórico de Git existe para grupos GitLab y selecciones GitHub** y cubre la ventana configurada. Los pushes salen de los eventos de GitLab, que se conservan durante un tiempo limitado. Commits y pushes identifican a las personas de forma distinta (nombre en Git frente a cuenta de GitLab).
+- **El histórico de Git existe para grupos GitLab y selecciones GitHub** y cubre la ventana configurada. Los pushes salen de los eventos del proveedor, que tienen retención y cobertura limitadas. Commits y pushes identifican a las personas de forma distinta (nombre en Git frente a cuenta del proveedor).
 - **Solo se analiza la rama por defecto** de cada repositorio, en su último commit.
 - **El botón "Enviar" de la selección de bugs todavía no hace nada.** La lista y la selección funcionan; el envío está pendiente (ver `docs/NEXT_STEPS.md`).
 - **El lanzador es para Windows.** En otros sistemas la API funciona, pero hay que arrancarla y usarla a mano.
@@ -308,7 +308,7 @@ El owner es el primer componente de la URL de un repositorio: en
 `https://github.com/juanfranciscofernandezherreros/agent` es
 `juanfranciscofernandezherreros` (no `agent`, ni un ID numérico, ni la URL completa).
 Para organizaciones, usa el login de la organización. Puedes dejarlo vacío y elegir
-en el menú, o usar `~all` para todos los repositorios visibles, `~personal` para los propios
+en el menú, seleccionar Introducir repositorio para indicar owner/repo o una URL, o usar `~all` para todos los repositorios visibles, `~personal` para los propios
 y `~shared` para los repositorios de colaboración. El catálogo se obtiene de los
 repositorios accesibles al token; no incluye necesariamente todos los repositorios públicos de Internet.
 
@@ -317,6 +317,7 @@ repositorios accesibles al token; no incluye necesariamente todos los repositori
 ```bat
 run-analysis.bat
 run-analysis.bat -Provider GitHub -Owner juanfranciscofernandezherreros
+run-analysis.bat -Provider GitHub -RepositoryUrl https://github.com/juanfranciscofernandezherreros/agent
 run-analysis.bat -Provider GitHub -DownloadOnly
 run-analysis.bat -Provider GitHub -Search
 run-analysis.bat -Provider GitHub -SearchText "customerId"
@@ -342,8 +343,7 @@ desconocido. Se indica cobertura parcial en los informes. No se recopilan webhoo
 
 ### GitHub en Agent Studio (Agent Core v2)
 
-Ejecuta `run-studio.bat`, conecta con el token **local de Studio** (no con el PAT)
-y cambia el selector **Proveedor de repositorios** a GitHub. Las credenciales de GitHub
+Ejecuta `run-studio.bat`; el navegador se conecta automáticamente con el token **local de Studio** (no con el PAT). Si hace falta, usa el token temporal mostrado por el lanzador. Cambia el selector **Proveedor de repositorios** a GitHub. Las credenciales de GitHub
 se leen del mismo `.env`; nunca se introducen en el navegador. Si cambias `.env`,
 reinicia Studio.
 

@@ -313,7 +313,7 @@ def sdd_run(payload: SDDRequest):
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
-        return run_analysis(core.root,payload.use_llm,payload.consent,provider=provider)
+        return run_analysis(core.root,payload.use_llm,payload.consent)
     except ValueError:
         raise HTTPException(400,"Configuración o consentimiento SDD inválido")
     finally:
@@ -325,6 +325,13 @@ class GitLabSDDRequest(BaseModel):
     project_ids: list[int] = Field(min_length=1,max_length=20)
     use_llm: bool = False
     consent: bool = False
+
+@router.get("/api/providers", dependencies=[Depends(authorize)])
+def repository_providers():
+    preferred = os.getenv("GIT_PROVIDER", "").strip().lower()
+    if preferred not in {"github", "gitlab"}:
+        preferred = "github" if os.getenv("GITHUB_TOKEN") and not os.getenv("GITLAB_TOKEN") else "gitlab"
+    return {"default": preferred}
 
 @router.get("/api/{provider}/groups", dependencies=[Depends(authorize)])
 def studio_gitlab_groups(provider: Literal["gitlab", "github"]):
@@ -352,7 +359,7 @@ def studio_gitlab_sdd(provider: Literal["gitlab", "github"], payload: GitLabSDDR
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
-        return analyze_selected(payload.group_id,payload.project_ids,payload.use_llm,payload.consent)
+        return analyze_selected(payload.group_id,payload.project_ids,payload.use_llm,payload.consent,provider=provider)
     except (ValueError,RuntimeError):
         raise HTTPException(400,"Selección, permisos o consentimiento no válidos")
     except Exception:

@@ -31,3 +31,15 @@ def test_github_studio_revalidates_selection(monkeypatch):
     monkeypatch.setattr(RepositoryProvider,"selected",lambda self,ids:[{"github_repository_id":7,"name":"alice/app"}])
     with pytest.raises(ValueError):
         studio_gitlab.analyze_selected(None,[8],provider="github")
+
+
+def test_remote_sdd_dispatch_and_local_regression(monkeypatch, tmp_path):
+    from app import agent_studio, studio_sdd
+    monkeypatch.setattr(studio_gitlab, "analyze_selected", lambda *a, **kw: {"provider":kw["provider"]})
+    result=agent_studio.studio_gitlab_sdd("github",agent_studio.GitLabSDDRequest(project_ids=[7]))
+    assert result=={"provider":"github"}
+    class Core:
+        root=tmp_path
+    monkeypatch.setattr(agent_studio,"core_for",lambda i:Core())
+    monkeypatch.setattr(studio_sdd,"run_analysis",lambda root,use_llm,consent:{"local":True})
+    assert agent_studio.sdd_run(agent_studio.SDDRequest(workspace=0))=={"local":True}

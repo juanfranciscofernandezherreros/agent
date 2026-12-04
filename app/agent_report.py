@@ -130,7 +130,7 @@ def repository_activity_sections(a: dict) -> list[dict]:
                            f"de {c['authors']} autores · pushes: {p['total']}{_cut(p['truncated'])} de {p['users']} usuarios · "
                            f"último commit: {_day(c.get('last_commit_at'))}.",
                            ("Usuario con más pushes: " + str(top.get("display_name")) + " (" + str(top.get("user")) + "), " +
-                            str(top.get("count")) + " pushes.") if top else "Sin pushes observados; consulta las limitaciones de cobertura." if a.get("source") == "github_api" else "Sin pushes registrados en el periodo."],
+                            str(top.get("count")) + " pushes.") if top else "Pushes no disponibles." if p.get("available") is False else "Sin pushes observados; consulta las limitaciones de cobertura." if a.get("source") == "github_api" else "Sin pushes registrados en el periodo."],
             "bullets": a.get("errors", [])}]
     out.append({"title": "Ramas con actividad reciente",
                 "table": (["Rama", "Último commit", "Autor", "Fusionada"],

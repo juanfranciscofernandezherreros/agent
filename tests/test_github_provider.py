@@ -49,3 +49,10 @@ def test_activity_deduplicates_and_marks_partial():
     assert result["commits"]["total"] == 1
     assert result["pushes"]["truncated"] and result["pushes"]["total"] == 1
     assert result["pushes"]["top_user"]["commits_pushed"] is None
+
+
+def test_manual_repo_scope_and_validation():
+    assert github.manual_scope("https://github.com/alice/service.git") == "~repo:alice:service"
+    assert github.manual_scope("alice/service") == "~repo:alice:service"
+    with pytest.raises(ValueError):
+        github.manual_scope("https://other.example/alice/service")

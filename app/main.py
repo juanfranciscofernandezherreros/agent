@@ -9,7 +9,7 @@ import uuid
 from .config import APP_NAME, APP_VERSION, WORKSPACES_DIR
 from .database import init_db, connect
 from .schemas import ProjectCreate, AnalysisGroupCreate, GitLabGroupAnalysisCreate
-from .engines import clone_repository
+from .engines import clone_repository, github_clone_auth
 from .deep_analysis import build_analysis_markdown
 from .functional_analysis import build_analysis_html
 from .agents import AnalysisContext
@@ -74,7 +74,8 @@ def run_analysis(project_id: str):
         con.execute("UPDATE projects SET status='CLONING',last_error=NULL WHERE id=?",(project_id,))
         git_url,name=row["git_url"],row["name"]
     try:
-        source=clone_repository(project_id,git_url)
+        token,host=github_clone_auth(git_url)
+        source=clone_repository(project_id,git_url,auth_token=token,auth_host=host) if token else clone_repository(project_id,git_url)
         with connect() as con: con.execute("UPDATE projects SET status='ANALYZING' WHERE id=?",(project_id,))
         context = AnalysisContext(root=source, repository=name, store=SharedStore(WORKSPACES_DIR/project_id/"agent-runs", run_id=project_id))
         # El análisis individual incluye calidad y Bug Hunter; los agentes LLM se omiten

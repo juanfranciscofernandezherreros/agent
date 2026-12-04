@@ -46,9 +46,17 @@ function renderGroups(){
   const button=document.createElement("button");button.type="button";button.className="gitlab-row"+(groupId===group.id?" selected":"");const arrow=document.createElement("span");arrow.className="row-arrow";arrow.textContent="›";arrow.setAttribute("aria-hidden","true");button.append(rowIcon("folder"),rowText(group.name,group.full_path),arrow);
   button.setAttribute("aria-pressed",String(groupId===group.id));
   button.addEventListener("click",()=>operation(async()=>{
-   groupId=group.id;projects=[];$("projectTitle").textContent="Repositorios";$("groupPath").textContent=group.full_path;$("projectSearch").value="";
+   let scope=group.id;
+   if(provider==="github"&&scope==="~url"){
+    const value=window.prompt("Introduce owner/repo (ejemplo: usuario/mi-repo)");
+    if(value===null)return;
+    const trimmed=value.trim();
+    if(!/^[A-Za-z0-9-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(trimmed))throw Error("Introduce owner/repo.");
+    scope="~repo:"+trimmed.replace("/",":");
+   }
+   groupId=scope;projects=[];$("projectTitle").textContent="Repositorios";$("groupPath").textContent=group.full_path;$("projectSearch").value="";
    renderGroups();renderProjects();status("Cargando repositorios…","busy");
-   const result=await request("gitlab/groups/"+encodeURIComponent(group.id)+"/projects");projects=result.projects;renderProjects();status("Selecciona uno o varios repositorios.");
+   const result=await request("gitlab/groups/"+encodeURIComponent(scope)+"/projects");projects=result.projects;renderProjects();status("Selecciona uno o varios repositorios.");
   }));host.append(button);
  }
  if(!host.children.length)empty(host,busy?"Cargando grupos…":"No hay grupos que mostrar.");$("groupCount").textContent=groups.length;
@@ -75,8 +83,13 @@ async function loadGroups(){
 }
 $("connect").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
  token=$("token").value;
- try{await loadGroups();$("token").value="";$("connect").hidden=true;}
- catch(error){$("connect").hidden=false;throw error;}
+ try{
+  const config=await request("providers");
+  provider=config.default==="github"?"github":"gitlab";
+  $("repositoryProvider").value=provider;
+  $("token").value="";$("connect").hidden=true;
+ }catch(error){token="";$("connect").hidden=false;throw error;}
+ await loadGroups();
 });});
 $("gitlabReload").addEventListener("click",()=>operation(loadGroups));
 $("repositoryProvider").addEventListener("change",()=>{if(busy)return;provider=$("repositoryProvider").value;selected.clear();contentMatches=[];contentSearched=false;groups=[];projects=[];groupId=null;renderGroups();renderProjects();if(token)operation(loadGroups);});

@@ -45,6 +45,21 @@ def _git_env(git_url: str, auth_token: str | None, auth_host: str | None):
     return env
 
 
+def github_clone_auth(git_url):
+    """Return GitHub PAT only for a URL on the configured HTTPS host."""
+    import os
+    from .github import github_settings
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if not token:
+        return None, None
+    parsed = urlparse(git_url)
+    configured = urlparse(os.getenv("GITHUB_BASE_URL", "https://github.com"))
+    if parsed.scheme != "https" or parsed.username or parsed.password or parsed.netloc.lower() != configured.netloc.lower():
+        return None, None
+    _, token, host = github_settings()
+    return token, host
+
+
 def remote_head(git_url: str, auth_token: str | None = None, auth_host: str | None = None) -> str | None:
     """Commit actual de la rama por defecto sin clonar (git ls-remote). None si no se puede saber."""
     try:

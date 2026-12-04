@@ -9,6 +9,7 @@ MAX_PAGES = 100
 ALL = "~all"
 SHARED = "~shared"
 PERSONAL = "~personal"
+MANUAL = "~url"
 
 
 def github_settings():
@@ -91,12 +92,23 @@ def list_accessible_owners():
         owners[configured.casefold()] = configured
     rows = [{"id": ALL, "name": "Todos los accesibles", "full_path": "Todos los accesibles"},
             {"id": PERSONAL, "name": "Mis repositorios", "full_path": "Mis repositorios"},
-            {"id": SHARED, "name": "Compartidos conmigo", "full_path": "Compartidos conmigo"}]
+            {"id": SHARED, "name": "Compartidos conmigo", "full_path": "Compartidos conmigo"},
+            {"id": MANUAL, "name": "Introducir repositorio", "full_path": "Introducir repositorio (owner/repo)"}]
     return rows + [{"id": v, "name": v, "full_path": v} for v in sorted(owners.values(), key=str.casefold)]
 
 
 def list_owner_repositories(owner, allow_empty=False):
     owner = str(owner).strip()
+    if owner.startswith("~repo:"):
+        parts = owner.split(":")
+        if len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9-]{1,100}", parts[1]) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", parts[2]) or parts[2] in {".", ".."}:
+            raise ValueError("Repositorio inválido; usa owner/repo.")
+        _, _, host = github_settings()
+        with github_client() as client:
+            item = normalize(get(client, "/repos/" + parts[1] + "/" + parts[2]), host)
+        if not item:
+            raise ValueError("Repositorio no accesible o archivado.")
+        return [item]
     if owner not in {ALL, PERSONAL, SHARED} and not re.fullmatch(r"[A-Za-z0-9-]{1,100}", owner):
         raise ValueError("Owner GitHub inválido: usa el login de usuario u organización.")
     with github_client() as client:
@@ -107,6 +119,22 @@ def list_owner_repositories(owner, allow_empty=False):
     if not projects and not allow_empty:
         raise RuntimeError("No hay repositorios activos accesibles para ese owner y token.")
     return projects
+
+
+def manual_scope(value):
+    """Turn an HTTPS URL on the configured host or owner/repo into a catalog scope."""
+    value = value.strip()
+    if "://" in value:
+        _, _, host = github_settings()
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or parsed.netloc.lower() != host or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("URL GitHub no válida para el servidor configurado.")
+        value = parsed.path.strip("/")
+        if value.endswith(".git"):
+            value = value[:-4]
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,100}/[A-Za-z0-9_.-]{1,100}", value) or value.split("/")[1] in {".", ".."}:
+        raise ValueError("Introduce owner/repo o la URL HTTPS del repositorio.")
+    return "~repo:" + value.replace("/", ":")
 
 
 def get_selected_repositories(ids):
