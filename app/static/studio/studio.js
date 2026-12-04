@@ -6,7 +6,7 @@ function empty(host,message){const el=document.createElement("div");el.className
 function rowIcon(kind){const box=document.createElement("span");box.className="row-icon";box.setAttribute("aria-hidden","true");const ns="http://www.w3.org/2000/svg";const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");const path=document.createElementNS(ns,"path");path.setAttribute("d",kind==="folder"?"M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z":"M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7");svg.append(path);box.append(svg);return box;}
 function rowText(name,path){const box=document.createElement("span");box.className="row-text";const title=document.createElement("strong");title.textContent=name;box.append(title);if(path&&path!==name){const detail=document.createElement("small");detail.textContent=path;box.append(detail);}return box;}
 function canContinue(){return !!token && !busy && selected.size>0;}
-function syncContinue(){const button=$("continueMenu");button.disabled=!canContinue();button.textContent=selected.size?"Continuar al menú ("+selected.size+") →":"Selecciona un repositorio para continuar";}
+function syncContinue(){for(const id of ["continueMenu","continueTop"]){const button=$(id);button.disabled=!canContinue();button.textContent=selected.size===1?"Continuar al microservicio →":selected.size?"Continuar al menú ("+selected.size+") →":"Selecciona un repositorio para continuar";} $("continueTop").hidden=!selected.size;}
 function controls(){
  const ready=!!token&&!busy;
  syncContinue();
@@ -19,6 +19,7 @@ function controls(){
  $("selectAll").disabled=!ready||!visibleProjects().length;
  $("clearSelection").disabled=!ready||!selected.size;
  for(const input of $("gitlabProjects").querySelectorAll("input"))input.disabled=!ready;
+ for(const button of $("gitlabProjects").querySelectorAll("button[data-open-project]"))button.disabled=!ready;
  for(const button of $("gitlabGroups").querySelectorAll("button"))button.disabled=!ready;
 }
 async function request(path,data){
@@ -109,10 +110,12 @@ function renderContent(host){
  if(!contentMatches.length){empty(host,contentSearched?"No hay coincidencias en la cobertura consultada.":"Introduce un texto y pulsa Buscar contenido.");return;}
  for(const p of projects){
   const card=document.createElement("section");card.className="content-card";
+  const header=document.createElement("div");header.className="content-card-header";
   const label=document.createElement("label");label.className="gitlab-project";
   const check=document.createElement("input");check.type="checkbox";check.checked=selected.has(p.id);
   check.addEventListener("change",()=>{if(check.checked)selected.set(p.id,p);else selected.delete(p.id);updateCount();controls();});
-  label.append(check,rowIcon("repo"),rowText(p.name.split("/").pop(),p.name));card.append(label);
+  label.append(check,rowIcon("repo"),rowText(p.name.split("/").pop(),p.name));header.append(label);
+  const open=document.createElement("button");open.type="button";open.className="button secondary small";open.dataset.openProject=String(p.id);open.textContent="Abrir microservicio →";open.addEventListener("click",()=>{if(busy||!token)return;openMenu([p]);});header.append(open);card.append(header);
   for(const match of contentMatches.filter(m=>m.id===p.id)){
    const row=document.createElement("div");row.className="content-match";
    const link=document.createElement("a");link.textContent=match.file+(match.start_line?":"+match.start_line:"");link.href=match.url;link.target="_blank";link.rel="noopener noreferrer";
@@ -140,12 +143,17 @@ for(const [id,title,description] of menu){
  const number=document.createElement("span");number.className="operation-number";number.textContent=String(menu.findIndex(x=>x[0]===id)+1).padStart(2,"0");
  const info=rowText(title,description);button.append(number,info);button.addEventListener("click",()=>operation(()=>chooseOperation(id)));$("operationCards").append(button);
 }
-$("continueMenu").addEventListener("click",()=>{
- if(!canContinue())return;
+let operationProjects=[];
+function openMenu(items){
+ if(busy||!token||!items.length)return;
+ operationProjects=items.slice();
  $("selectionStep").hidden=true;$("menuStep").hidden=false;
- $("menuSelection").textContent=selected.size+" repositorios seleccionados · "+new Set([...selected.values()].map(p=>p.name.split("/").slice(0,-1).join("/"))).size+" grupos";
+ $("menuTitle").textContent=items.length===1?items[0].name.split("/").pop():"Operaciones sobre tu selección";
+ $("menuSelection").textContent=items.length===1?items[0].name:items.length+" repositorios seleccionados · "+new Set(items.map(p=>p.name.split("/").slice(0,-1).join("/"))).size+" grupos";
+ $("menuRepositories").replaceChildren();for(const p of items){const el=document.createElement("span");el.className="menu-repository";el.textContent=p.name;$("menuRepositories").append(el);}
  $("operationPanel").hidden=true;activeOperation=0;lastResult=null;window.scrollTo(0,0);
-});
+}
+for(const id of ["continueMenu","continueTop"])$(id).addEventListener("click",()=>{if(canContinue())openMenu([...selected.values()]);});
 $("backSelection").addEventListener("click",()=>{if(busy)return;$("menuStep").hidden=true;$("selectionStep").hidden=false;activeOperation=0;lastResult=null;window.scrollTo(0,0);});
 async function chooseOperation(id){
  activeOperation=id;lastResult=null;
@@ -168,17 +176,17 @@ $("operationForm").addEventListener("submit",event=>{event.preventDefault();oper
  lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("hunterResults").hidden=true;$("operationStatus").textContent=activeOperation===2?"Selecciona una carpeta en la ventana del sistema. Después comenzará la descarga.":"Procesando los repositorios seleccionados…";
  try{
   const id=activeOperation;
-  const selection={group_id:null,project_ids:[...selected.keys()]};
+  const selection={group_id:null,project_ids:operationProjects.map(p=>p.id)};
   if(id===7){
    if(!$("hunterConsent").checked)throw Error("Debes autorizar el envío de fragmentos al proveedor LLM.");
-   if(selected.size>20)throw Error("Máximo 20 repositorios por investigación.");
+   if(operationProjects.length>20)throw Error("Máximo 20 repositorios por investigación.");
    lastResult=await request("gitlab/bug-hunter",{...selection,consent:true});
   }else if([4,5,6].includes(id)){
-   if(selected.size>20)throw Error("Máximo 20 repositorios por análisis.");
+   if(operationProjects.length>20)throw Error("Máximo 20 repositorios por análisis.");
    const report=await request("gitlab/sdd",{...selection,use_llm:false,consent:false});
    lastResult=focusedReport(report,id);
   }else if(id===2||id===3){
-   if(selected.size>100)throw Error("Máximo 100 repositorios por descarga.");
+   if(operationProjects.length>100)throw Error("Máximo 100 repositorios por descarga.");
    lastResult=await request("gitlab/download",{...selection,query:id===3?$("operationQuery").value:null,choose_folder:id===2});
   }else throw Error("Selecciona una operación.");
   if(lastResult.status==="CANCELLED"){$("operationStatus").textContent="Descarga cancelada. No se ha descargado ningún repositorio.";lastResult=null;return;}
