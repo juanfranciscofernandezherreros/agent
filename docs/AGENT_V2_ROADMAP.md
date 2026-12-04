@@ -16,9 +16,9 @@ This development branch extends the read-only analyzer with a separate opt-in de
 | Test generation | Pending |
 | Database intelligence | Pending |
 | Multi-repository impact analysis | Initial single-repository Python imports; cross-repository pending |
-| Agent Studio UI | Initial authenticated local read-only UI; browser and integration validation pending |
+| Agent Studio UI | Local read-only chat, sessions, findings, patch preview, architecture diagrams; validation pending |
 | Model routing and budget accounting | Pending |
-| Agent delegation and collaboration | 11 specialist prompt profiles; delegation pending |
+| Agent delegation and collaboration | Sequential investigations with up to 3 specialists and consolidated synthesis; parallel execution and durable team sessions pending |
 | MCP integration | Pending |
 | Environment provisioning | Pending |
 | PR review | Pending |
