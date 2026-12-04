@@ -63,7 +63,7 @@ def asset(name: str):
 
 @router.get("/api/workspaces", dependencies=[Depends(authorize)])
 def workspaces():
-    return {"workspaces":[{"id":i,"name":p.name} for i,p in enumerate(roots())], "profiles":list(PROFILES)}
+    return {"workspaces":[{"id":i,"name":p.name} for i,p in enumerate(roots())], "profiles":list(PROFILES), "editing": os.getenv("AGENT_STUDIO_EDIT") == "1"}
 
 class ToolRequest(BaseModel):
     workspace: int
@@ -199,7 +199,11 @@ def preview(payload: PatchPreviewRequest):
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429, "Studio ocupado")
     try:
-        return preview_patch(core.root, payload.path, payload.proposed)
+        from .studio_edits import digest
+        from .agent_core import _read, safe_path
+        result = preview_patch(core.root, payload.path, payload.proposed)
+        result["base_hash"] = digest(_read(safe_path(core.root, payload.path)))
+        return result
     except (OSError, ValueError):
         raise HTTPException(400, "Archivo o propuesta inválida")
     finally:
@@ -237,5 +241,55 @@ def team(payload: TeamRequest):
         return investigate_team(core, LLMClient(settings_from_env()), payload.task, payload.profiles)
     except LLMError:
         raise HTTPException(502, "Error del proveedor LLM")
+    finally:
+        LOCK.release()
+
+
+def edit_journal():
+    from .studio_edits import EditJournal
+    if os.getenv("AGENT_STUDIO_EDIT") != "1":
+        raise HTTPException(403,"Edición desactivada")
+    return EditJournal(config.DATA_DIR / "studio-edits.db")
+
+class ApplyRequest(PatchPreviewRequest):
+    base_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    approved: bool = False
+
+@router.post("/api/apply", dependencies=[Depends(authorize)])
+def apply_edit(payload: ApplyRequest):
+    journal = edit_journal()
+    core = core_for(payload.workspace)
+    if not payload.approved:
+        raise HTTPException(403,"Aprobación requerida")
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return journal.apply(core.root,payload.path,payload.proposed,payload.base_hash,payload.approved)
+    except (OSError,ValueError):
+        raise HTTPException(409,"Cambio rechazado: revisa el archivo y la vista previa")
+    finally:
+        LOCK.release()
+
+@router.get("/api/checkpoints/{workspace}", dependencies=[Depends(authorize)])
+def checkpoints(workspace: int):
+    return {"checkpoints":edit_journal().list(core_for(workspace).root)}
+
+class UndoRequest(BaseModel):
+    workspace: int
+    checkpoint: str = Field(max_length=64)
+    approved: bool = False
+
+@router.post("/api/undo", dependencies=[Depends(authorize)])
+def undo_edit(payload: UndoRequest):
+    journal = edit_journal()
+    core = core_for(payload.workspace)
+    if not payload.approved:
+        raise HTTPException(403,"Aprobación requerida")
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return journal.undo(core.root,payload.checkpoint,payload.approved)
+    except (OSError,ValueError):
+        raise HTTPException(409,"Checkpoint no disponible o conflicto")
     finally:
         LOCK.release()
