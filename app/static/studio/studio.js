@@ -13,6 +13,9 @@ function controls(){
  $("backSelection").disabled=busy;
  $("runOperation").disabled=!ready;
  for(const button of $("operationCards").querySelectorAll("button"))button.disabled=!ready;
+ for(const button of $("menuRepositories").querySelectorAll("button"))button.disabled=!ready;
+ for(const control of $("gitFields").querySelectorAll("input,select,button"))control.disabled=!ready;
+ for(const button of $("gitResults").querySelectorAll("button"))button.disabled=!ready;
  $("gitlabReload").disabled=!ready;
  $("modeGroup").disabled=!ready;$("modeGlobal").disabled=!ready;$("modeContent").disabled=!ready;$("globalSearch").disabled=!ready||$("projectSearch").value.trim().length<(mode==="content"?1:2);$("projectSearch").disabled=!ready;
  for(const button of $("selectedItems").querySelectorAll("button"))button.disabled=!ready;
@@ -135,13 +138,23 @@ const menu=[
  [4,"Arquitectura y dependencias","Consultar estructura, componentes e integraciones detectadas estáticamente."],
  [5,"Calidad y posibles errores","Consultar candidatos de bugs y seguridad, con evidencias y limitaciones."],
  [6,"Análisis funcional","Consultar operaciones y comportamiento inferido a partir del código."],
- [7,"Bug Hunter","Investigar posibles defectos de lógica con el agente especializado y evidencias del código."]
+ [7,"Bug Hunter","Investigar posibles defectos de lógica con el agente especializado y evidencias del código."],
+ [8,"Explorador de código","Navegar por archivos y carpetas mediante GitLab."],
+ [9,"Impacto entre microservicios","Buscar referencias potenciales a contratos, endpoints y eventos."],
+ [10,"Comparador de versiones","Consultar diferencias entre ramas, etiquetas y commits."],
+ [11,"Auditoría de seguridad","Revisión estática de patrones inseguros."],
+ [12,"Análisis de tests","Inventario de pruebas y candidatos a revisión."],
+ [13,"Agente personalizado","Investigar una pregunta con el agente de solo lectura."],
+ [14,"Histórico de Git","Commits, autores, cambios de archivos y Git Blame sin IA."]
 ];
 let activeOperation=0,lastResult=null;
-for(const [id,title,description] of menu){
+for(const [heading,ids] of [["Exploración",[2,3,8]],["Conocimiento del sistema",[4,6,9]],["Calidad y seguridad",[5,7,11]],["Ingeniería",[10,12,13,14]]]){
+ const section=document.createElement("section");const h=document.createElement("h2");h.textContent=heading;section.append(h);const grid=document.createElement("div");grid.className="menu-grid";section.append(grid);$("operationCards").append(section);
+ for(const [id,title,description] of menu.filter(m=>ids.includes(m[0]))){
  const button=document.createElement("button");button.type="button";button.className="operation-card";
  const number=document.createElement("span");number.className="operation-number";number.textContent=String(menu.findIndex(x=>x[0]===id)+1).padStart(2,"0");
- const info=rowText(title,description);button.append(number,info);button.addEventListener("click",()=>operation(()=>chooseOperation(id)));$("operationCards").append(button);
+ const info=rowText(title,description);button.append(number,info);button.addEventListener("click",()=>operation(()=>chooseOperation(id)));grid.append(button);
+ }
 }
 let operationProjects=[];
 function openMenu(items){
@@ -150,7 +163,7 @@ function openMenu(items){
  $("selectionStep").hidden=true;$("menuStep").hidden=false;
  $("menuTitle").textContent=items.length===1?items[0].name.split("/").pop():"Operaciones sobre tu selección";
  $("menuSelection").textContent=items.length===1?items[0].name:items.length+" repositorios seleccionados · "+new Set(items.map(p=>p.name.split("/").slice(0,-1).join("/"))).size+" grupos";
- $("menuRepositories").replaceChildren();for(const p of items){const el=document.createElement("span");el.className="menu-repository";el.textContent=p.name;$("menuRepositories").append(el);}
+ $("menuRepositories").replaceChildren();for(const p of items){const el=document.createElement("button");el.type="button";el.className="menu-repository";el.textContent=p.name+" ×";el.setAttribute("aria-label","Quitar "+p.name);el.addEventListener("click",()=>{if(busy)return;selected.delete(p.id);const remaining=operationProjects.filter(x=>x.id!==p.id);renderProjects();if(remaining.length)openMenu(remaining);else{$("backSelection").click();operationProjects=[];}});$("menuRepositories").append(el);}
  $("operationPanel").hidden=true;activeOperation=0;lastResult=null;window.scrollTo(0,0);
 }
 for(const id of ["continueMenu","continueTop"])$(id).addEventListener("click",()=>{if(canContinue())openMenu([...selected.values()]);});
@@ -159,8 +172,8 @@ async function chooseOperation(id){
  activeOperation=id;lastResult=null;
  const item=menu.find(x=>x[0]===id);$("operationTitle").textContent=item[1];$("operationHint").textContent=item[2];
  $("operationPanel").hidden=false;$("analysisProgress").hidden=true;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
- $("queryField").hidden=id!==3;$("hunterField").hidden=id!==7;$("hunterConsent").checked=false;$("hunterResults").hidden=true;
- $("operationQuery").required=id===3;$("operationQuery").value="";
+ $( "queryField").hidden=![3,9].includes(id);$("operationQueryLabel").textContent=id===9?"Endpoint, contrato, evento o símbolo":"Texto a buscar";$("hunterField").hidden=![7,13].includes(id);$("taskField").hidden=id!==13;$("customTask").required=id===13;$("customTask").value="";$("gitResults").hidden=true;$("gitFields").hidden=![8,10,14].includes(id);$("gitOtherField").hidden=id!==10;$("gitPathField").hidden=![8,14].includes(id);$("historyFields").hidden=id!==14;setupGitFields();$("hunterConsent").checked=false;$("hunterResults").hidden=true;
+ $("operationQuery").required=[3,9].includes(id);$("operationQuery").value="";
  $("runOperation").textContent=id===2?"Elegir carpeta y descargar":item[1];
  $("operationPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
@@ -177,7 +190,13 @@ $("operationForm").addEventListener("submit",event=>{event.preventDefault();oper
  try{
   const id=activeOperation;
   const selection={group_id:null,project_ids:operationProjects.map(p=>p.id)};
-  if(id===7){
+  if([8,10,14].includes(id)){await executeGitView(id);return;}
+  if(id===9){lastResult=await request("gitlab/impact",{project_ids:selection.project_ids,query:$("operationQuery").value});}
+  else if([11,12,13].includes(id)){
+   if(id===13&&!$("hunterConsent").checked)throw Error("Debes autorizar el envío de fragmentos al proveedor LLM.");
+   if(operationProjects.length>20)throw Error("Máximo 20 repositorios por análisis.");
+   lastResult=await runAnalysisJob(selection.project_ids,false,{specialty:{11:"security",12:"tests",13:"custom"}[id],task:$("customTask").value,consent:id===13});
+  }else if(id===7){
    if(!$("hunterConsent").checked)throw Error("Debes autorizar el envío de fragmentos al proveedor LLM.");
    if(operationProjects.length>20)throw Error("Máximo 20 repositorios por investigación.");
    lastResult=await runAnalysisJob(selection.project_ids,true);
@@ -195,12 +214,37 @@ $("operationForm").addEventListener("submit",event=>{event.preventDefault();oper
  }catch(error){$("operationStatus").textContent=error.message;throw error;}
 });});
 $("exportOperation").addEventListener("click",()=>{if(!lastResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastResult,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="agent-studio-result.json";a.click();URL.revokeObjectURL(url);});
+function setupGitFields(){
+ historyPage=null;historyParams=null;
+ const select=$("gitProject");select.replaceChildren();
+ for(const p of operationProjects){const option=document.createElement("option");option.value=p.id;option.textContent=p.name;select.append(option);}
+ for(const id of ["gitRef","gitOther","gitPath","gitSince","gitUntil","gitFilter"])$(id).value="";
+ $("gitAll").checked=false;$("gitRefs").replaceChildren();
+}
+function gitRequest(op,extra={}){return request("gitlab/tool",{project_id:Number($("gitProject").value),operation:op,ref:$("gitRef").value.trim(),...extra});}
+function gitNode(parent,tag,value,cls){const node=document.createElement(tag);node.textContent=String(value??"");if(cls)node.className=cls;parent.append(node);return node;}
+function gitButton(parent,label,fn){const b=gitNode(parent,"button",label,"button secondary small");b.type="button";b.addEventListener("click",()=>gitAction(fn));return b;}
+function gitAction(fn){operation(async()=>{try{await fn();}catch(e){$("operationStatus").textContent=e.message;throw e;}});}
+function gitHost(data){lastResult=data;$("gitResults").hidden=false;$("gitResults").replaceChildren();$("exportOperation").hidden=false;$("operationStatus").textContent="Consulta completada · API GitLab";return $("gitResults");}
+$("gitProject").addEventListener("change",()=>{$("gitRef").value="";$("gitOther").value="";$("gitRefs").replaceChildren();$("gitResults").hidden=true;});
+$("gitLoadRefs").addEventListener("click",()=>gitAction(async()=>{const data=await gitRequest("refs");$("gitRefs").replaceChildren();for(const name of new Set([...data.branches,...data.tags])){const option=document.createElement("option");option.value=name;$("gitRefs").append(option);}if(!$("gitRef").value)$("gitRef").value=data.default_branch||"";$("operationStatus").textContent="Ramas y etiquetas cargadas"+(data.partial?" (lista limitada)":"");}));
+async function executeGitView(id){if(id===8)return browseTree($("gitPath").value.trim());if(id===14)return loadHistory(1);const data=await gitRequest("compare",{other_ref:$("gitOther").value.trim()});const host=gitHost(data);gitNode(host,"h3",data.from+" → "+data.to);gitNode(host,"p",data.commits.length+" commits · "+data.diffs.length+" archivos"+(data.partial?" · Resultado parcial":""));renderDiffs(host,data.diffs);}
+async function browseTree(path,page=1){$("gitPath").value=path;const data=await gitRequest("tree",{path,page});const host=gitHost(data);gitNode(host,"h3",path||"/");if(path)gitButton(host,"← Carpeta superior",()=>browseTree(path.split("/").slice(0,-1).join("/")));for(const e of data.entries)gitButton(gitNode(host,"div","","git-entry"),(e.type==="tree"?"Carpeta · ":"Archivo · ")+e.name,()=>e.type==="tree"?browseTree(e.path):browseFile(e.path));if(page>1)gitButton(host,"Anterior",()=>browseTree(path,page-1));if(data.next_page)gitButton(host,"Siguiente",()=>browseTree(path,data.next_page));}
+async function browseFile(path,page=1){const data=await gitRequest("file",{path,page});const host=gitHost(data);gitNode(host,"h3",path);gitButton(host,"← Carpeta",()=>browseTree(path.split("/").slice(0,-1).join("/")));gitNode(host,"pre",data.lines.map(x=>x.line+"  "+x.text).join("\n"));if(page>1)gitButton(host,"Anterior",()=>browseFile(path,page-1));if(data.next_page)gitButton(host,"Siguiente",()=>browseFile(path,data.next_page));}
+let historyPage=null,historyParams=null;
+async function loadHistory(page=1,params=null){historyParams=params||{path:$("gitPath").value.trim(),ref:$("gitRef").value.trim(),since:$("gitSince").value,until:$("gitUntil").value,all_refs:$("gitAll").checked};historyPage=await gitRequest("history",{...historyParams,page});renderHistory();}
+function renderHistory(){if(!historyPage)return;const data=historyPage,host=gitHost(data),filter=$("gitFilter").value.toLowerCase();gitNode(host,"p","Página "+data.page+" · "+(data.all_refs?"Todas las referencias":"Referencia seleccionada o rama por defecto"),"muted");for(const c of data.commits.filter(x=>[x.title,x.message,x.author_name,x.id].join(" ").toLowerCase().includes(filter))){const card=gitNode(host,"section","","git-commit");gitNode(card,"strong",c.title);gitNode(card,"p",[c.short_id,c.author_name,c.committed_date].join(" · "),"muted");if(c.stats)gitNode(card,"p","+"+c.stats.additions+" / −"+c.stats.deletions);gitNode(card,"p",c.message);gitButton(card,"Ver cambios",()=>loadCommit(c.id));}if(data.page>1)gitButton(host,"Anterior",()=>loadHistory(data.page-1,historyParams));if(data.next_page)gitButton(host,"Siguiente",()=>loadHistory(data.next_page,historyParams));}
+$("gitFilter").addEventListener("input",()=>{if(!busy&&activeOperation===14&&historyPage)renderHistory();});
+async function loadCommit(ref,page=1){const data=await gitRequest("commit_diff",{ref,page});const host=gitHost(data);gitNode(host,"h3","Commit "+ref);gitButton(host,"← Historial",renderHistory);renderDiffs(host,data.diffs);if(page>1)gitButton(host,"Anterior",()=>loadCommit(ref,page-1));if(data.next_page)gitButton(host,"Siguiente",()=>loadCommit(ref,data.next_page));}
+function renderDiffs(host,diffs){for(const d of diffs){const card=gitNode(host,"details","","git-commit");gitNode(card,"summary",(d.new_file?"Añadido · ":d.deleted_file?"Eliminado · ":d.renamed_file?"Renombrado · ":"Modificado · ")+(d.new_path||d.old_path));if(d.truncated)gitNode(card,"p","Diff limitado o excluido","muted");const pre=gitNode(card,"pre","","git-diff");for(const line of (d.diff||"").split("\n"))gitNode(pre,"span",line+"\n",line.startsWith("+")&&!line.startsWith("+++")?"diff-add":line.startsWith("-")&&!line.startsWith("---")?"diff-remove":"");}}
+$("gitBlame").addEventListener("click",()=>gitAction(()=>loadBlame($("gitPath").value.trim())));
+async function loadBlame(path,page=1){if(!path)throw Error("Introduce una ruta de archivo para Git Blame.");const data=await gitRequest("blame",{path,page});const host=gitHost(data);gitNode(host,"h3","Git Blame · "+path);for(const line of data.lines){const row=gitNode(host,"div","","git-blame");gitNode(row,"small",line.line+" · "+line.author+" · "+String(line.commit||"").slice(0,8)+" · "+line.date);gitNode(row,"pre",line.text);}if(page>1)gitButton(host,"Anterior",()=>loadBlame(path,page-1));if(data.next_page)gitButton(host,"Siguiente",()=>loadBlame(path,data.next_page));}
 const progressLabels={PENDING:"Pendiente",CLONING:"Clonando",RUNNING:"En ejecución",COMPLETED:"Completado",PARTIAL:"Parcial",FAILED:"Error",SKIPPED:"Omitido"};
-async function runAnalysisJob(ids,hunter){
+async function runAnalysisJob(ids,hunter,extra={}){
  $("analysisProgress").hidden=false;$("progressRepos").replaceChildren();$("progressBar").value=0;
  $("progressSummary").textContent="Validando selección…";$("progressTime").textContent="0 s";
  $("operationStatus").textContent="Iniciando análisis…";
- const job=await request("gitlab/jobs",{project_ids:ids,bug_hunter:hunter,consent:hunter});
+ const job=await request("gitlab/jobs",{project_ids:ids,bug_hunter:hunter,consent:hunter,...extra});
  let failures=0;
  while(true){
   let state;
