@@ -364,6 +364,7 @@ class DownloadSelection(BaseModel):
     group_id: int = Field(gt=0)
     project_ids: list[int] = Field(min_length=1,max_length=100)
     query: str | None = Field(default=None,max_length=500)
+    choose_folder: bool = False
 
 @router.post("/api/gitlab/download", dependencies=[Depends(authorize)])
 def studio_download(payload: DownloadSelection):
@@ -371,7 +372,16 @@ def studio_download(payload: DownloadSelection):
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
-        return download_selected(payload.group_id,payload.project_ids,payload.query)
+        destination = None
+        if payload.choose_folder:
+            from .studio_folder_picker import choose_download_folder
+            try:
+                destination = choose_download_folder()
+            except RuntimeError as exc:
+                raise HTTPException(503,"No se pudo abrir el explorador de carpetas. Ejecuta Studio en el escritorio local.") from exc
+            if destination is None:
+                return {"status":"CANCELLED","repositories":[]}
+        return download_selected(payload.group_id,payload.project_ids,payload.query,destination=destination)
     except (ValueError,RuntimeError,OSError):
         raise HTTPException(400,"Selección o configuración inválida")
     finally:
