@@ -158,7 +158,7 @@ $("backSelection").addEventListener("click",()=>{if(busy)return;$("menuStep").hi
 async function chooseOperation(id){
  activeOperation=id;lastResult=null;
  const item=menu.find(x=>x[0]===id);$("operationTitle").textContent=item[1];$("operationHint").textContent=item[2];
- $("operationPanel").hidden=false;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
+ $("operationPanel").hidden=false;$("analysisProgress").hidden=true;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
  $("queryField").hidden=id!==3;$("hunterField").hidden=id!==7;$("hunterConsent").checked=false;$("hunterResults").hidden=true;
  $("operationQuery").required=id===3;$("operationQuery").value="";
  $("runOperation").textContent=id===2?"Elegir carpeta y descargar":item[1];
@@ -173,17 +173,17 @@ function focusedReport(report,id){
  })};
 }
 $("operationForm").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
- lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("hunterResults").hidden=true;$("operationStatus").textContent=activeOperation===2?"Selecciona una carpeta en la ventana del sistema. Después comenzará la descarga.":"Procesando los repositorios seleccionados…";
+ lastResult=null;$("analysisProgress").hidden=true;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("hunterResults").hidden=true;$("operationStatus").textContent=activeOperation===2?"Selecciona una carpeta en la ventana del sistema. Después comenzará la descarga.":"Procesando los repositorios seleccionados…";
  try{
   const id=activeOperation;
   const selection={group_id:null,project_ids:operationProjects.map(p=>p.id)};
   if(id===7){
    if(!$("hunterConsent").checked)throw Error("Debes autorizar el envío de fragmentos al proveedor LLM.");
    if(operationProjects.length>20)throw Error("Máximo 20 repositorios por investigación.");
-   lastResult=await request("gitlab/bug-hunter",{...selection,consent:true});
+   lastResult=await runAnalysisJob(selection.project_ids,true);
   }else if([4,5,6].includes(id)){
    if(operationProjects.length>20)throw Error("Máximo 20 repositorios por análisis.");
-   const report=await request("gitlab/sdd",{...selection,use_llm:false,consent:false});
+   const report=await runAnalysisJob(selection.project_ids,false);
    lastResult=focusedReport(report,id);
   }else if(id===2||id===3){
    if(operationProjects.length>100)throw Error("Máximo 100 repositorios por descarga.");
@@ -195,6 +195,48 @@ $("operationForm").addEventListener("submit",event=>{event.preventDefault();oper
  }catch(error){$("operationStatus").textContent=error.message;throw error;}
 });});
 $("exportOperation").addEventListener("click",()=>{if(!lastResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastResult,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="agent-studio-result.json";a.click();URL.revokeObjectURL(url);});
+const progressLabels={PENDING:"Pendiente",CLONING:"Clonando",RUNNING:"En ejecución",COMPLETED:"Completado",PARTIAL:"Parcial",FAILED:"Error",SKIPPED:"Omitido"};
+async function runAnalysisJob(ids,hunter){
+ $("analysisProgress").hidden=false;$("progressRepos").replaceChildren();$("progressBar").value=0;
+ $("progressSummary").textContent="Validando selección…";$("progressTime").textContent="0 s";
+ $("operationStatus").textContent="Iniciando análisis…";
+ const job=await request("gitlab/jobs",{project_ids:ids,bug_hunter:hunter,consent:hunter});
+ let failures=0;
+ while(true){
+  let state;
+  try{state=await request("gitlab/jobs/"+encodeURIComponent(job.id));failures=0;}
+  catch(error){if(++failures>=5)throw Error("Se perdió la conexión con el análisis. Puede continuar en el servidor.");$("progressSummary").textContent="Reconectando…";await new Promise(r=>setTimeout(r,2000));continue;}
+  renderProgress(state);
+  if(state.finished_at!==null){
+   const final=await request("gitlab/jobs/"+encodeURIComponent(job.id)+"?result=true");
+   if(!final.result)throw Error(final.error||"El análisis terminó sin informe.");
+   return final.result;
+  }
+  await new Promise(r=>setTimeout(r,1000));
+ }
+}
+function renderProgress(state){
+ $("progressBar").max=Math.max(1,state.total);$("progressBar").value=state.finished;
+ $("progressSummary").textContent=state.finished+" de "+state.total+" repositorios procesados · "+(progressLabels[state.status]||state.status);
+ const sec=Math.floor(state.elapsed_seconds);$("progressTime").textContent=Math.floor(sec/60)+" min "+sec%60+" s";
+ const host=$("progressRepos");host.replaceChildren();
+ for(const repo of state.repositories){
+  const card=document.createElement("section");card.className="progress-repo";
+  const head=document.createElement("div");head.className="progress-repo-head";
+  const title=document.createElement("strong");title.textContent=repo.name;
+  const badge=document.createElement("span");badge.className="phase-state";badge.dataset.state=repo.status;badge.textContent=progressLabels[repo.status]||repo.status;
+  head.append(title,badge);card.append(head);
+  if(repo.error){const p=document.createElement("p");p.className="warning";p.textContent=repo.error;card.append(p);}
+  for(const phase of repo.steps||[]){
+   const row=document.createElement("div");row.className="progress-phase";
+   const name=document.createElement("span");name.textContent=phase.label||phase.agent;
+   const details=document.createElement("small");details.textContent=[phase.duration_ms!=null?(phase.duration_ms/1000).toFixed(1)+" s":"",phase.evidence_count!=null?phase.evidence_count+" evidencias":"",phase.error_count?phase.error_count+" errores":""].filter(Boolean).join(" · ");
+   const status=document.createElement("span");status.className="phase-state";status.dataset.state=phase.status;status.textContent=progressLabels[phase.status]||phase.status;
+   row.append(name,details,status);card.append(row);
+  }
+  host.append(card);
+ }
+}
 function renderHunter(data){
  const host=$("hunterResults");host.replaceChildren();
  function add(parent,tag,value,cls){const node=document.createElement(tag);node.textContent=String(value??"");if(cls)node.className=cls;parent.append(node);return node;}
