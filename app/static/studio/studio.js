@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let token="",busy=false,groups=[],projects=[],groupId=null,selected=new Map(),mode="group";
+let token="",busy=false,groups=[],projects=[],groupId=null,selected=new Map(),mode="group",contentMatches=[],contentSearched=false;
 function status(message,state="ready"){$("gitlabStatus").textContent=message;$("statusDot").dataset.state=state;}
 function empty(host,message){const el=document.createElement("div");el.className="empty";el.textContent=message;host.append(el);}
 function rowIcon(kind){const box=document.createElement("span");box.className="row-icon";box.setAttribute("aria-hidden","true");const ns="http://www.w3.org/2000/svg";const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");const path=document.createElementNS(ns,"path");path.setAttribute("d",kind==="folder"?"M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z":"M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7");svg.append(path);box.append(svg);return box;}
@@ -14,7 +14,7 @@ function controls(){
  $("runOperation").disabled=!ready;
  for(const button of $("operationCards").querySelectorAll("button"))button.disabled=!ready;
  $("gitlabReload").disabled=!ready;
- $("modeGroup").disabled=!ready;$("modeGlobal").disabled=!ready;$("globalSearch").disabled=!ready||$("projectSearch").value.trim().length<2;
+ $("modeGroup").disabled=!ready;$("modeGlobal").disabled=!ready;$("modeContent").disabled=!ready;$("globalSearch").disabled=!ready||$("projectSearch").value.trim().length<(mode==="content"?1:2);$("projectSearch").disabled=!ready;
  for(const button of $("selectedItems").querySelectorAll("button"))button.disabled=!ready;
  $("selectAll").disabled=!ready||!visibleProjects().length;
  $("clearSelection").disabled=!ready||!selected.size;
@@ -31,7 +31,7 @@ async function operation(fn){
  busy=true;controls();
  try{await fn();}catch(error){status(error.message,"error");}finally{busy=false;controls();}
 }
-function visibleProjects(){const q=$("projectSearch").value.toLowerCase();return mode==="global"?projects:projects.filter(p=>p.name.toLowerCase().includes(q));}
+function visibleProjects(){const q=$("projectSearch").value.toLowerCase();return mode!=="group"?projects:projects.filter(p=>p.name.toLowerCase().includes(q));}
 function renderGroups(){
  const host=$("gitlabGroups");host.replaceChildren();
  const q=$("groupSearch").value.toLowerCase();
@@ -49,6 +49,7 @@ function renderGroups(){
 }
 function renderProjects(){
  const host=$("gitlabProjects");host.replaceChildren();
+ if(mode==="content"){renderContent(host);updateCount();controls();return;}
  for(const project of visibleProjects()){
   const label=document.createElement("label");label.className="gitlab-project";
   const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=String(project.id);checkbox.checked=selected.has(project.id);
@@ -61,7 +62,7 @@ function renderProjects(){
 function updateCount(){$("repoCount").textContent=projects.length;$("projectCount").textContent=projects.length+" repositorios · "+selected.size+" seleccionados";syncContinue();renderSelection();}
 function renderSelection(){const host=$("selectedItems");host.replaceChildren();$("selectedTray").hidden=!selected.size;for(const p of selected.values()){const button=document.createElement("button");button.type="button";button.className="selection-chip";button.textContent=p.name+" ×";button.setAttribute("aria-label","Quitar "+p.name);button.addEventListener("click",()=>{if(busy)return;selected.delete(p.id);renderProjects();});host.append(button);}}
 async function loadGroups(){
- if(mode==="global"){mode="group";$("groupsPanel").hidden=false;$("catalogGrid").classList.remove("global-mode");$("modeGroup").setAttribute("aria-pressed","true");$("modeGlobal").setAttribute("aria-pressed","false");$("globalSearch").hidden=true;}
+ if(mode!=="group"){mode="group";$("groupsPanel").hidden=false;$("catalogGrid").classList.remove("global-mode");$("modeGroup").setAttribute("aria-pressed","true");$("modeGlobal").setAttribute("aria-pressed","false");$("modeContent").setAttribute("aria-pressed","false");$("globalSearch").hidden=true;$("contentInfo").hidden=true;$("projectSearch").placeholder="Buscar repositorio…";}
  groups=[];projects=[];groupId=null;$("projectTitle").textContent="Repositorios del grupo";$("groupPath").textContent="Selecciona un grupo para empezar";$("projectSearch").value="";renderGroups();renderProjects();status("Cargando grupos de GitLab…","busy");
  const data=await request("gitlab/groups");groups=data.groups;renderGroups();status(groups.length+" grupos accesibles.");
 }
@@ -73,12 +74,55 @@ $("connect").addEventListener("submit",event=>{event.preventDefault();operation(
 $("gitlabReload").addEventListener("click",()=>operation(loadGroups));
 $("groupSearch").addEventListener("input",renderGroups);
 $("projectSearch").addEventListener("input",()=>{if(mode==="group")renderProjects();else controls();});
-$("projectSearch").addEventListener("keydown",event=>{if(event.key==="Enter"&&mode==="global"){event.preventDefault();if(!$("globalSearch").disabled)searchGlobal();}});
-function switchMode(next){if(busy||mode===next)return;mode=next;groupId=null;projects=[];$("projectSearch").value="";$("groupsPanel").hidden=mode==="global";$("catalogGrid").classList.toggle("global-mode",mode==="global");$("modeGroup").setAttribute("aria-pressed",String(mode==="group"));$("modeGlobal").setAttribute("aria-pressed",String(mode==="global"));$("globalSearch").hidden=mode!=="global";$("projectTitle").textContent=mode==="global"?"Buscar en todos los grupos":"Repositorios del grupo";$("groupPath").textContent=mode==="global"?"Busca por nombre o ruta completa":"Selecciona un grupo para empezar";renderGroups();renderProjects();}
+$("projectSearch").addEventListener("keydown",event=>{if(event.key==="Enter"&&mode!=="group"){event.preventDefault();if(!$("globalSearch").disabled)searchGlobal();}});
+function switchMode(next){
+ if(busy||mode===next)return;
+ mode=next;groupId=null;projects=[];contentMatches=[];contentSearched=false;
+ $("projectSearch").value="";$("projectSearch").placeholder=mode==="content"?"Texto, clase, método, endpoint…":"Buscar repositorio…";
+ $("groupsPanel").hidden=mode!=="group";$("catalogGrid").classList.toggle("global-mode",mode!=="group");
+ for(const [id,value] of [["modeGroup","group"],["modeGlobal","global"],["modeContent","content"]])$(id).setAttribute("aria-pressed",String(mode===value));
+ $("globalSearch").hidden=mode==="group";$("globalSearch").textContent=mode==="content"?"Buscar contenido":"Buscar en GitLab";$("contentInfo").hidden=true;
+ $("projectTitle").textContent=mode==="content"?"Buscar contenido en GitLab":mode==="global"?"Buscar en todos los grupos":"Repositorios del grupo";
+ $("groupPath").textContent=mode==="content"?"Búsqueda de código por API, sin descargar repositorios":mode==="global"?"Busca por nombre o ruta completa":"Selecciona un grupo para empezar";
+ renderGroups();renderProjects();
+}
 $("modeGroup").addEventListener("click",()=>switchMode("group"));
 $("modeGlobal").addEventListener("click",()=>switchMode("global"));
-function searchGlobal(){operation(async()=>{const q=$("projectSearch").value.trim();if(q.length<2)return;projects=[];renderProjects();status("Buscando repositorios en GitLab…","busy");const data=await request("gitlab/projects/search?q="+encodeURIComponent(q));projects=data.projects;renderProjects();status(projects.length+" resultados"+(data.truncated?" · límite alcanzado, afina la búsqueda":""));});}
+$("modeContent").addEventListener("click",()=>switchMode("content"));
+function searchGlobal(){operation(async()=>{
+ const q=$("projectSearch").value.trim();if(q.length<(mode==="content"?1:2))return;
+ projects=[];contentMatches=[];contentSearched=false;$("contentInfo").hidden=true;renderProjects();
+ status(mode==="content"?"Buscando contenido mediante GitLab…":"Buscando repositorios en GitLab…","busy");
+ if(mode==="content"){
+  const data=await request("gitlab/content/search?q="+encodeURIComponent(q));
+  contentMatches=data.matches||[];contentSearched=true;
+  projects=[...new Map(contentMatches.map(m=>[m.id,{id:m.id,name:m.name}])).values()];
+  $("contentInfo").hidden=false;
+  $("contentInfo").textContent=(data.method==="global"?"Búsqueda global":"Búsqueda alternativa por proyecto")+" · "+contentMatches.length+" coincidencias · "+projects.length+" repositorios"+(data.projects_checked!==undefined?" · "+data.projects_checked+" consultados":"")+(data.projects_failed?" · "+data.projects_failed+" con errores":"")+(data.partial?" · Cobertura parcial; los resultados no son exhaustivos":"");
+  renderProjects();status(data.partial?"Búsqueda finalizada con cobertura parcial.":"Búsqueda finalizada.");
+ }else{
+  const data=await request("gitlab/projects/search?q="+encodeURIComponent(q));projects=data.projects;renderProjects();status(projects.length+" resultados"+(data.truncated?" · límite alcanzado, afina la búsqueda":""));
+ }
+});}
 $("globalSearch").addEventListener("click",searchGlobal);
+function renderContent(host){
+ if(!contentMatches.length){empty(host,contentSearched?"No hay coincidencias en la cobertura consultada.":"Introduce un texto y pulsa Buscar contenido.");return;}
+ for(const p of projects){
+  const card=document.createElement("section");card.className="content-card";
+  const label=document.createElement("label");label.className="gitlab-project";
+  const check=document.createElement("input");check.type="checkbox";check.checked=selected.has(p.id);
+  check.addEventListener("change",()=>{if(check.checked)selected.set(p.id,p);else selected.delete(p.id);updateCount();controls();});
+  label.append(check,rowIcon("repo"),rowText(p.name.split("/").pop(),p.name));card.append(label);
+  for(const match of contentMatches.filter(m=>m.id===p.id)){
+   const row=document.createElement("div");row.className="content-match";
+   const link=document.createElement("a");link.textContent=match.file+(match.start_line?":"+match.start_line:"");link.href=match.url;link.target="_blank";link.rel="noopener noreferrer";
+   const ref=document.createElement("small");ref.textContent="Referencia: "+match.ref;
+   const snippet=document.createElement("pre");snippet.textContent=match.snippet||"Sin fragmento disponible";
+   row.append(link,ref,snippet);card.append(row);
+  }
+  host.append(card);
+ }
+}
 $("selectAll").addEventListener("click",()=>{for(const p of visibleProjects())selected.set(p.id,p);renderProjects();});
 $("clearSelection").addEventListener("click",()=>{selected.clear();renderProjects();});
 
