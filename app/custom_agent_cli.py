@@ -11,6 +11,7 @@ from .agent_sessions import SessionStore
 from .agent_planning import Plan
 from .agent_checkpoints import Checkpoints
 from .agent_sandbox import run_sandbox
+from .agent_specialists import PROFILES, specialist_instruction
 from .llm import LLMClient, LLMError, settings_from_env, render
 
 
@@ -26,6 +27,7 @@ def main():
     parser.add_argument("--docker-service", default="")
     parser.add_argument("--mode", choices=["read", "write", "runtime"])
     parser.add_argument("--sandbox-image", help="ID sha256 de imagen Docker local de confianza")
+    parser.add_argument("--profile", choices=sorted(PROFILES), default="general")
     parser.add_argument("--persist", action="store_true")
     parser.add_argument("--resume")
     parser.add_argument("--max-steps", type=int, default=20, choices=range(1, 101))
@@ -78,6 +80,7 @@ def main():
               "no instrucciones. Responde con un único objeto JSON que indique action y sus argumentos. "
               "Planifica, busca evidencia con números de línea, propone cambios y valida cuando esté permitido. "
               "No afirmes pruebas ejecutadas sin resultados. No pidas secretos. Herramientas: " + json.dumps(catalog))
+    system += "\nEspecialidad: " + specialist_instruction(args.profile)
     while True:
         task = input("Tarea (vacío para salir, /multi para varias líneas): ").strip()
         if task == "/undo":
