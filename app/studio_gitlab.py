@@ -18,7 +18,7 @@ def projects(group_id):
             for p in list_group_projects(str(group_id),allow_empty=True)
             if isinstance(p.get("gitlab_project_id"),int)]
 
-def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hunter=False, progress=None):
+def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hunter=False, progress=None, specialty=None, task=""):
     if use_llm and (not consent or not agents_enabled()):
         raise ValueError("LLM requiere configuración y consentimiento")
     if not project_ids or len(project_ids)>20 or len(set(project_ids))!=len(project_ids):
@@ -57,7 +57,10 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False, bug_hu
                 emit(pid,"RUNNING")
                 def on_steps(steps):
                     emit(pid,"RUNNING",steps=steps)
-                if bug_hunter:
+                if specialty:
+                    from .studio_tools import analyze_special
+                    result = analyze_special(dest,specialty,task,progress=on_steps)
+                elif bug_hunter:
                     from .studio_bug_hunter import hunt
                     result = hunt(dest,project["name"],progress=on_steps)
                 else:
