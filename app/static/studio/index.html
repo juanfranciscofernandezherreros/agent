@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Studio · GitLab</title>
-  <link rel="stylesheet" href="/studio/assets/studio.css?v=3">
-  <script defer src="/studio/assets/studio.js?v=3"></script>
+  <link rel="stylesheet" href="/studio/assets/studio.css?v=4">
+  <script defer src="/studio/assets/studio.js?v=4"></script>
 </head>
 <body>
 <header class="topbar">
@@ -15,7 +15,7 @@
   </div>
 </header>
 <main class="gitlab-home">
-  <div class="page-heading">
+  <div id="selectionStep"><div class="page-heading">
     <div><p class="eyebrow">WORKSPACE / GITLAB</p><h1>Repositorios</h1><p class="subtitle">Explora tus grupos y selecciona los proyectos con los que quieres trabajar.</p></div>
     <button id="gitlabReload" class="button secondary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Actualizar grupos</button>
   </div>
@@ -31,9 +31,11 @@
       <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7"/></svg></div><div class="project-heading"><h2 id="projectTitle">Repositorios del grupo</h2><p id="groupPath" class="muted">Selecciona un grupo para empezar</p></div><span class="count" id="repoCount">0</span></div>
       <div class="panel-tools"><label class="sr-only" for="projectSearch">Buscar repositorio</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="projectSearch" type="search" placeholder="Buscar repositorio…"></div><div class="gitlab-actions"><button id="selectAll" class="button secondary small" disabled>Seleccionar visibles</button><button id="clearSelection" class="button ghost small" disabled>Quitar selección</button></div></div>
       <div id="gitlabProjects" class="gitlab-list" aria-label="Repositorios disponibles"><div class="empty">Selecciona un grupo de la lista.</div></div>
-      <div class="panel-footer"><span id="projectCount" aria-live="polite">0 repositorios · 0 seleccionados</span></div>
+      <div class="panel-footer selection-footer"><span id="projectCount" aria-live="polite">0 repositorios · 0 seleccionados</span><button id="continueMenu" class="button primary" disabled>Continuar al menú <span aria-hidden="true">→</span></button></div>
     </section>
   </div>
+  </div>
+  <section id="menuStep" hidden><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OPERACIONES</p><h1>¿Qué quieres hacer?</h1><p id="menuSelection" class="subtitle"></p></div><button id="backSelection" class="button secondary">← Cambiar selección</button></div><div class="menu-grid" id="operationCards"></div><section id="operationPanel" class="panel operation-panel" hidden><div class="panel-heading"><div><h2 id="operationTitle"></h2><p id="operationHint" class="muted"></p></div></div><form id="operationForm" class="operation-form"><div id="localField" hidden><label for="localWorkspace">Repositorio local autorizado</label><select id="localWorkspace"></select></div><div id="queryField" hidden><label for="operationQuery">Texto a buscar</label><input id="operationQuery" maxlength="500" placeholder="Clase, método, endpoint…"></div><div id="taskField" hidden><label for="operationTask">Instrucción / código PHP</label><textarea id="operationTask" rows="5" maxlength="12000"></textarea></div><div id="llmField" hidden><label class="check-line"><input id="useLLM" type="checkbox"> Incluir agentes LLM</label><label class="check-line"><input id="providerConsent" type="checkbox"> Autorizo enviar evidencias al proveedor configurado</label></div><div id="tinkerField" hidden><p class="warning">Tinker ejecuta PHP en un proyecto local de confianza, fuera del flujo estático SDD. Requiere AGENT_STUDIO_TINKER=1 y SQLite de desarrollo.</p><label class="check-line"><input id="tinkerApproved" type="checkbox"> Confirmo ejecutar este código localmente</label></div><button id="runOperation" class="button primary">Ejecutar</button></form><div class="operation-result"><p id="operationStatus" role="status"></p><pre id="operationOutput" hidden></pre><button id="exportOperation" class="button secondary" hidden>Exportar JSON</button></div></section></section>
   <footer class="footer"><span>Agent Studio</span><span>Conexión local · Solo lectura</span></footer>
 </main>
 </body>
