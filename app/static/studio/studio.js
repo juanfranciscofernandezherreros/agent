@@ -73,13 +73,12 @@ $("selectAll").addEventListener("click",()=>{for(const p of visibleProjects())se
 $("clearSelection").addEventListener("click",()=>{selected.clear();renderProjects();});
 
 const menu=[
- [1,"Analizar grupo GitLab","Ejecutar el flujo SDD en los repositorios seleccionados."],
- [2,"Descargar repositorios","Guardar una copia local de la selección."],
- [3,"Buscar texto","Descargar y buscar coincidencias por archivo y línea."],
- [4,"Analizar repositorio local","Ejecutar el flujo SDD en una carpeta autorizada."],
- [5,"Listar modelos LLM","Consultar los modelos del proveedor configurado."],
- [6,"Agent personalizado","Investigar un repositorio local con instrucciones libres, en modo lectura."],
- [7,"Laravel Tinker","Ejecutar PHP en un entorno local de desarrollo autorizado."]
+ [1,"Análisis integral SDD","Inventario, arquitectura, funcionalidad, Java, calidad, seguridad y validación de los repositorios seleccionados."],
+ [2,"Descargar repositorios","Guardar una copia local de los proyectos seleccionados, sin analizarlos."],
+ [3,"Buscar texto en el código","Encontrar clases, métodos, endpoints o referencias en toda la selección."],
+ [4,"Arquitectura y dependencias","Consultar estructura, componentes e integraciones detectadas estáticamente."],
+ [5,"Calidad y posibles errores","Consultar candidatos de bugs y seguridad, con evidencias y limitaciones."],
+ [6,"Análisis funcional","Consultar operaciones y comportamiento inferido a partir del código."]
 ];
 let activeOperation=0,lastResult=null;
 for(const [id,title,description] of menu){
@@ -98,33 +97,35 @@ async function chooseOperation(id){
  activeOperation=id;lastResult=null;
  const item=menu.find(x=>x[0]===id);$("operationTitle").textContent=item[1];$("operationHint").textContent=item[2];
  $("operationPanel").hidden=false;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
- $("localField").hidden=![4,6,7].includes(id);$("queryField").hidden=id!==3;$("taskField").hidden=![6,7].includes(id);$("llmField").hidden=![1,4,6].includes(id);$("tinkerField").hidden=id!==7;
- $("operationQuery").required=id===3;$("operationTask").required=[6,7].includes(id);$("localWorkspace").required=[4,6,7].includes(id);
- $("operationTask").value="";$("operationQuery").value="";$("useLLM").checked=id===6;$("useLLM").disabled=id===6;$("providerConsent").checked=false;$("tinkerApproved").checked=false;
+ $("queryField").hidden=id!==3;$("llmField").hidden=id!==1;
+ $("operationQuery").required=id===3;$("operationQuery").value="";
+ $("useLLM").checked=false;$("providerConsent").checked=false;
  $("runOperation").textContent=item[1];
- if([4,6,7].includes(id)){
-  const data=await request("workspaces");$("localWorkspace").replaceChildren();
-  for(const w of data.workspaces){const opt=document.createElement("option");opt.value=w.id;opt.textContent=w.name;$("localWorkspace").append(opt);}
-  if(!data.workspaces.length)$("operationStatus").textContent="No hay carpetas autorizadas. Configura AGENT_STUDIO_ROOTS.";
- }
  $("operationPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
+function focusedReport(report,id){
+ const keys={4:["inventory","deep_analysis","java_analysis"],5:["quality_analysis","cross_validation"],6:["functional_analysis"]}[id];
+ return {...report,repositories:report.repositories.map(item=>{
+  if(!item.report)return item;
+  const source=item.report;
+  return {...item,report:{schema_version:source.schema_version,status:source.status,runtime_validation:source.runtime_validation,limitations:source.limitations,steps:source.steps,manifest:source.manifest,results:Object.fromEntries(Object.entries(source.results||{}).filter(([k])=>keys.includes(k))),evidence:(source.evidence||[]).filter(e=>keys.includes(e.source_agent))}};
+ })};
+}
 $("operationForm").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
- lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="Procesando…";
+ lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="Procesando los repositorios seleccionados…";
  try{
-  const id=activeOperation, use_llm=$("useLLM").checked,consent=$("providerConsent").checked;
+  const id=activeOperation, use_llm=id===1&&$("useLLM").checked,consent=$("providerConsent").checked;
   const selection={group_id:groupId,project_ids:[...selected]};
-  if([1,4,6].includes(id)&&use_llm&&!consent)throw Error("Debes autorizar el envío al proveedor LLM.");
-  if([4,6,7].includes(id)&&!$("localWorkspace").value)throw Error("Selecciona una carpeta autorizada.");
-  const workspace=Number($("localWorkspace").value);
-  if(id===1){if(selected.size>20)throw Error("Máximo 20 repositorios por análisis SDD.");lastResult=await request("gitlab/sdd",{...selection,use_llm,consent});}
-  else if(id===2||id===3){if(selected.size>100)throw Error("Máximo 100 repositorios por descarga.");lastResult=await request("gitlab/download",{...selection,query:id===3?$("operationQuery").value:null});}
-  else if(id===4)lastResult=await request("sdd/run",{workspace,use_llm,consent});
-  else if(id===5)lastResult=await request("models");
-  else if(id===6)lastResult=await request("chat",{workspace,task:$("operationTask").value,profile:"general",consent,persist:false});
-  else if(id===7){if(!$("tinkerApproved").checked||!confirm("¿Ejecutar este PHP en el proyecto local?"))throw Error("Ejecución no autorizada.");lastResult=await request("tinker",{workspace,code:$("operationTask").value,approved:true});}
-  else throw Error("Selecciona una operación.");
-  $("operationStatus").textContent="Operación finalizada. Revisa el resultado.";
+  if(use_llm&&!consent)throw Error("Debes autorizar el envío al proveedor LLM.");
+  if([1,4,5,6].includes(id)){
+   if(selected.size>20)throw Error("Máximo 20 repositorios por análisis SDD.");
+   const report=await request("gitlab/sdd",{...selection,use_llm,consent});
+   lastResult=id===1?report:focusedReport(report,id);
+  }else if(id===2||id===3){
+   if(selected.size>100)throw Error("Máximo 100 repositorios por descarga.");
+   lastResult=await request("gitlab/download",{...selection,query:id===3?$("operationQuery").value:null});
+  }else throw Error("Selecciona una operación.");
+  $("operationStatus").textContent="Resultado: "+(lastResult.status||"finalizado")+". Revisa las evidencias y limitaciones.";
   $("operationOutput").textContent=JSON.stringify(lastResult,null,2);$("operationOutput").hidden=false;$("exportOperation").hidden=false;
  }catch(error){$("operationStatus").textContent=error.message;throw error;}
 });});
