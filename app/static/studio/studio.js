@@ -73,7 +73,6 @@ $("selectAll").addEventListener("click",()=>{for(const p of visibleProjects())se
 $("clearSelection").addEventListener("click",()=>{selected.clear();renderProjects();});
 
 const menu=[
- [1,"Análisis integral SDD","Inventario, arquitectura, funcionalidad, Java, calidad, seguridad y validación de los repositorios seleccionados."],
  [2,"Descargar repositorios","Guardar una copia local de los proyectos seleccionados, sin analizarlos."],
  [3,"Buscar texto en el código","Encontrar clases, métodos, endpoints o referencias en toda la selección."],
  [4,"Arquitectura y dependencias","Consultar estructura, componentes e integraciones detectadas estáticamente."],
@@ -83,7 +82,7 @@ const menu=[
 let activeOperation=0,lastResult=null;
 for(const [id,title,description] of menu){
  const button=document.createElement("button");button.type="button";button.className="operation-card";
- const number=document.createElement("span");number.className="operation-number";number.textContent=String(id).padStart(2,"0");
+ const number=document.createElement("span");number.className="operation-number";number.textContent=String(menu.findIndex(x=>x[0]===id)+1).padStart(2,"0");
  const info=rowText(title,description);button.append(number,info);button.addEventListener("click",()=>operation(()=>chooseOperation(id)));$("operationCards").append(button);
 }
 $("continueMenu").addEventListener("click",()=>{
@@ -97,9 +96,8 @@ async function chooseOperation(id){
  activeOperation=id;lastResult=null;
  const item=menu.find(x=>x[0]===id);$("operationTitle").textContent=item[1];$("operationHint").textContent=item[2];
  $("operationPanel").hidden=false;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="";
- $("queryField").hidden=id!==3;$("llmField").hidden=id!==1;
+ $("queryField").hidden=id!==3;
  $("operationQuery").required=id===3;$("operationQuery").value="";
- $("useLLM").checked=false;$("providerConsent").checked=false;
  $("runOperation").textContent=item[1];
  $("operationPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
@@ -114,13 +112,12 @@ function focusedReport(report,id){
 $("operationForm").addEventListener("submit",event=>{event.preventDefault();operation(async()=>{
  lastResult=null;$("operationOutput").hidden=true;$("exportOperation").hidden=true;$("operationStatus").textContent="Procesando los repositorios seleccionados…";
  try{
-  const id=activeOperation, use_llm=id===1&&$("useLLM").checked,consent=$("providerConsent").checked;
+  const id=activeOperation;
   const selection={group_id:groupId,project_ids:[...selected]};
-  if(use_llm&&!consent)throw Error("Debes autorizar el envío al proveedor LLM.");
-  if([1,4,5,6].includes(id)){
-   if(selected.size>20)throw Error("Máximo 20 repositorios por análisis SDD.");
-   const report=await request("gitlab/sdd",{...selection,use_llm,consent});
-   lastResult=id===1?report:focusedReport(report,id);
+  if([4,5,6].includes(id)){
+   if(selected.size>20)throw Error("Máximo 20 repositorios por análisis.");
+   const report=await request("gitlab/sdd",{...selection,use_llm:false,consent:false});
+   lastResult=focusedReport(report,id);
   }else if(id===2||id===3){
    if(selected.size>100)throw Error("Máximo 100 repositorios por descarga.");
    lastResult=await request("gitlab/download",{...selection,query:id===3?$("operationQuery").value:null});
