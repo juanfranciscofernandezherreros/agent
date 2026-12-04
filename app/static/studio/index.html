@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Studio · GitLab</title>
-  <link rel="stylesheet" href="/studio/assets/studio.css?v=4">
-  <script defer src="/studio/assets/studio.js?v=9"></script>
+  <link rel="stylesheet" href="/studio/assets/studio.css?v=5">
+  <script defer src="/studio/assets/studio.js?v=10"></script>
 </head>
 <body>
 <header class="topbar">
@@ -21,17 +21,17 @@
   </div>
   <form id="connect" class="connect-panel"><div><label for="token">Conectar Agent Studio</label><p class="muted">Introduce el token local del lanzador.</p></div><input id="token" type="password" placeholder="Token local" autocomplete="off" required><button class="button primary">Conectar</button></form>
   <div class="statusbar"><span id="statusDot" class="status-dot" data-state="idle" aria-hidden="true"></span><p id="gitlabStatus" role="status">Conectando…</p></div>
-  <div class="gitlab-grid">
-    <section class="panel groups-panel" aria-labelledby="groupHeading">
+  <div class="search-modes" role="group" aria-label="Modo de búsqueda"><button id="modeGroup" type="button" class="button secondary" aria-pressed="true">Por grupo</button><button id="modeGlobal" type="button" class="button secondary" aria-pressed="false">Por repositorio (todos los grupos)</button></div><div class="gitlab-grid" id="catalogGrid">
+    <section id="groupsPanel" class="panel groups-panel" aria-labelledby="groupHeading">
       <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg></div><div><h2 id="groupHeading">Grupos</h2><p class="muted">Grupos y subgrupos</p></div><span class="count" id="groupCount">0</span></div>
       <div class="panel-tools"><label class="sr-only" for="groupSearch">Buscar grupo</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="groupSearch" type="search" placeholder="Buscar grupo…"></div></div>
       <div id="gitlabGroups" class="gitlab-list" aria-label="Grupos disponibles"><div class="empty">Cargando grupos…</div></div>
     </section>
     <section class="panel projects-panel" aria-labelledby="projectTitle">
       <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7"/></svg></div><div class="project-heading"><h2 id="projectTitle">Repositorios del grupo</h2><p id="groupPath" class="muted">Selecciona un grupo para empezar</p></div><span class="count" id="repoCount">0</span></div>
-      <div class="panel-tools"><label class="sr-only" for="projectSearch">Buscar repositorio</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="projectSearch" type="search" placeholder="Buscar repositorio…"></div><div class="gitlab-actions"><button id="selectAll" class="button secondary small" disabled>Seleccionar visibles</button><button id="clearSelection" class="button ghost small" disabled>Quitar selección</button></div></div>
+      <div class="panel-tools"><label class="sr-only" for="projectSearch">Buscar repositorio</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="projectSearch" type="search" placeholder="Buscar repositorio…"></div><button id="globalSearch" type="button" class="button primary" hidden>Buscar en GitLab</button><div class="gitlab-actions"><button id="selectAll" class="button secondary small" disabled>Seleccionar visibles</button><button id="clearSelection" class="button ghost small" disabled>Quitar selección</button></div></div>
       <div id="gitlabProjects" class="gitlab-list" aria-label="Repositorios disponibles"><div class="empty">Selecciona un grupo de la lista.</div></div>
-      <div class="panel-footer selection-footer"><span id="projectCount" aria-live="polite">0 repositorios · 0 seleccionados</span><button id="continueMenu" type="button" class="button primary" disabled>Continuar al menú <span aria-hidden="true">→</span></button></div>
+      <div id="selectedTray" class="selected-tray" hidden><h3>Selección actual</h3><div id="selectedItems"></div></div><div class="panel-footer selection-footer"><span id="projectCount" aria-live="polite">0 repositorios · 0 seleccionados</span><button id="continueMenu" type="button" class="button primary" disabled>Continuar al menú <span aria-hidden="true">→</span></button></div>
     </section>
   </div>
   </div>
