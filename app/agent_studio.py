@@ -475,6 +475,8 @@ class AnalysisJobRequest(BaseModel):
     project_ids: list[int] = Field(min_length=1,max_length=20)
     bug_hunter: bool = False
     consent: bool = False
+    specialty: str | None = None
+    task: str = Field(default="",max_length=12000)
 
 @router.post("/api/gitlab/jobs",status_code=202,dependencies=[Depends(authorize)])
 def start_analysis_job(payload: AnalysisJobRequest):
@@ -483,13 +485,17 @@ def start_analysis_job(payload: AnalysisJobRequest):
     from .llm import agents_enabled, status
     if len(set(payload.project_ids))!=len(payload.project_ids) or any(pid<=0 for pid in payload.project_ids):
         raise HTTPException(400,"Selección inválida")
-    if payload.bug_hunter and (not payload.consent or not agents_enabled() or not status().get("active")):
+    if payload.specialty not in {None,"security","tests","custom"} or (payload.specialty and payload.bug_hunter):
+        raise HTTPException(400,"Especialidad inválida")
+    if payload.specialty=="custom" and not payload.task.strip():
+        raise HTTPException(400,"Introduce una instrucción")
+    if (payload.bug_hunter or payload.specialty=="custom") and (not payload.consent or not agents_enabled() or not status().get("active")):
         raise HTTPException(400,"Bug Hunter requiere proveedor LLM activo y consentimiento.")
     if not LOCK.acquire(blocking=False):
         raise HTTPException(429,"Studio ocupado")
     try:
         ident = start(payload.project_ids,lambda progress: analyze_selected(None,payload.project_ids,
-                      payload.bug_hunter,payload.consent,bug_hunter=payload.bug_hunter,progress=progress),LOCK.release)
+                      payload.bug_hunter or payload.specialty=="custom",payload.consent,bug_hunter=payload.bug_hunter,progress=progress,specialty=payload.specialty,task=payload.task),LOCK.release)
     except Exception:
         LOCK.release()
         raise HTTPException(500,"No se pudo iniciar el análisis")
@@ -502,3 +508,44 @@ def analysis_job_status(ident: str, result: bool = False):
     if job is None:
         raise HTTPException(404,"Análisis no disponible")
     return job
+
+
+class GitLabToolRequest(BaseModel):
+    project_id: int = Field(gt=0)
+    operation: str
+    path: str = Field(default="",max_length=1000)
+    ref: str = Field(default="",max_length=250)
+    other_ref: str = Field(default="",max_length=250)
+    page: int = Field(default=1,ge=1,le=1000)
+
+@router.post("/api/gitlab/tool",dependencies=[Depends(authorize)])
+def gitlab_repository_tool(payload: GitLabToolRequest):
+    from .studio_tools import gitlab_tool
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return gitlab_tool(payload.project_id,payload.operation,payload.path,payload.ref,payload.other_ref,payload.page)
+    except ValueError:
+        raise HTTPException(400,"Ruta, referencia u operación inválida")
+    except Exception:
+        raise HTTPException(502,"No se pudo consultar el repositorio en GitLab")
+    finally:
+        LOCK.release()
+
+class ImpactRequest(BaseModel):
+    project_ids: list[int] = Field(min_length=1,max_length=20)
+    query: str = Field(min_length=1,max_length=500)
+
+@router.post("/api/gitlab/impact",dependencies=[Depends(authorize)])
+def studio_impact(payload: ImpactRequest):
+    from .studio_tools import impact_search
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return impact_search(payload.project_ids,payload.query)
+    except ValueError:
+        raise HTTPException(400,"Selección o consulta inválida")
+    except Exception:
+        raise HTTPException(502,"No se pudo consultar el impacto potencial")
+    finally:
+        LOCK.release()
