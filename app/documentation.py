@@ -32,7 +32,7 @@ def _activity_section(repos, analysis):
         if a and artifact.startswith("repositories/"):
             data.append((repo, a, artifact))
     if not data:
-        return ("<section><h2>Microservicios más trabajados</h2><p>No hay histórico de Git disponible. Se obtiene de la API de GitLab "
+        return ("<section><h2>Microservicios más trabajados</h2><p>No hay histórico de Git disponible. Se obtiene de la API del proveedor "
                 "al analizar un grupo (no con listas manuales de repositorios) y necesita un token con permiso read_api.</p></section>")
     days = data[0][1].get("window_days")
     data.sort(key=lambda x: (-x[1]["commits"]["total"], -x[1]["branches"]["recent"], -x[1]["pushes"]["total"], str(x[0].get("name"))))
@@ -66,7 +66,7 @@ def _activity_section(repos, analysis):
     return ("<section><h2>Microservicios más trabajados (últimos " + _e(days) + " días)</h2><div class='kpis'>" + kpis + "</div>"
             "<div class='table-wrap'><table><thead><tr><th>#</th><th>Microservicio</th><th>Commits</th><th>Ramas recientes</th><th>Pushes</th>"
             "<th>Quien más empuja</th><th>Último commit</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>"
-            "<p><small>Ordenado por commits recientes en todas las ramas. Datos de la API de GitLab, obtenidos tras el análisis estático de cada repositorio."
+            "<p><small>Ordenado por commits recientes en todas las ramas. Datos de la API del proveedor (los pushes de GitHub tienen cobertura parcial), obtenidos tras el análisis estático de cada repositorio."
             + (" " + str(missing) + " microservicios sin datos de actividad." if missing else "") +
             " <a href='activity.html'>Ver el histórico completo</a> (rankings por ramas y pushes, usuarios y autores).</small></p></section>")
 

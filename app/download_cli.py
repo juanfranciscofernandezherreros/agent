@@ -8,12 +8,13 @@ from datetime import datetime
 from .config import WORKSPACES_DIR
 from .engines import clone_repository
 from .gitlab import gitlab_settings, list_accessible_groups, list_group_projects
+from .repository_provider import RepositoryProvider
 
 
 def select_projects(projects):
     print(f"\nRepositorios disponibles: {len(projects)}")
     for index, project in enumerate(projects, 1):
-        print(f"  {index}. {project['name']} [ID: {project.get('gitlab_project_id', '-')}]")
+        print(f"  {index}. {project['name']} [ID: {project.get('github_repository_id', project.get('gitlab_project_id', '-'))}]")
     print("  A. Todos")
     print("  0. Cancelar")
     while True:
@@ -28,9 +29,14 @@ def select_projects(projects):
         print("Seleccion no valida. Introduce numeros, A para todos o 0 para cancelar.")
 
 
-def download_group(group_id, search=False, text=""):
-    _, token, host = gitlab_settings()
-    projects = select_projects(list_group_projects(group_id))
+def download_group(group_id, search=False, text="", provider="gitlab"):
+    if provider == "github":
+        adapter = RepositoryProvider(provider)
+        _, token, host = adapter.settings()
+        projects = select_projects(adapter.repositories(group_id))
+    else:
+        _, token, host = gitlab_settings()
+        projects = select_projects(list_group_projects(group_id))
     if not projects:
         print("Operacion cancelada. No se ha descargado nada.")
         return 0
@@ -69,6 +75,7 @@ def download_group(group_id, search=False, text=""):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--provider", choices=("gitlab", "github"), default="gitlab")
     parser.add_argument("--group", default="")
     parser.add_argument("--default-group", default="")
     parser.add_argument("--search", action="store_true")
@@ -77,7 +84,7 @@ def main():
     group = args.group
     try:
         if not group:
-            groups = list_accessible_groups()
+            groups = RepositoryProvider("github").owners() if args.provider == "github" else list_accessible_groups()
             if not groups:
                 raise RuntimeError("No hay grupos accesibles.")
             for i, item in enumerate(groups, 1):
@@ -89,7 +96,7 @@ def main():
                 group = str(groups[int(choice)-1]["id"])
             else:
                 raise ValueError("Seleccion de grupo no valida.")
-        return download_group(group, search=args.search or bool(args.text), text=args.text)
+        return download_group(group, search=args.search or bool(args.text), text=args.text, provider=args.provider)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

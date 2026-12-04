@@ -18,6 +18,7 @@ from .communication import SharedStore
 from . import llm
 from .analysis_orchestrator import run_group_analysis
 from .gitlab import gitlab_settings, list_accessible_groups, list_group_projects
+from .repository_provider import RepositoryProvider
 from .schemas import BugReportExportRequest
 from .bug_report import TASKS, _repository_bug_findings, build_bug_export_html
 from .bug_hunter_api import router as bug_hunter_router
@@ -145,7 +146,9 @@ def run_analysis_group(group_id: str):
         # The token is loaded at execution time and is never persisted in SQLite or report data.
         token=os.getenv("GITLAB_TOKEN","").strip()
         host=None
-        if token:
+        if any(item.get("github_repository_id") for item in repositories):
+            _,token,host=RepositoryProvider("github").settings()
+        elif token:
             _,_,host=gitlab_settings()
         analysis=run_group_analysis(group_id,name,repositories,clone_token=token or None,clone_host=host)
         status="ANALYSIS_COMPLETED" if not analysis["failures"] else "PARTIAL_ANALYSIS_COMPLETED"
@@ -245,6 +248,41 @@ def create_gitlab_group_analysis(group_id:str,payload:GitLabGroupAnalysisCreate,
     name=payload.name or f"gitlab-group-{group_id}"
     return persist_analysis_group(name,repositories,background_tasks)
 
+@app.get("/api/github/owners")
+def get_github_owners():
+    try:
+        return RepositoryProvider("github").owners()
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc))
+    except Exception:
+        raise HTTPException(502, "No se pudo consultar GitHub.")
+
+@app.get("/api/github/owners/{owner}/repositories")
+def get_github_repositories(owner: str):
+    try:
+        return RepositoryProvider("github").repositories(owner, allow_empty=True)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc))
+    except Exception:
+        raise HTTPException(502, "No se pudo consultar GitHub.")
+
+@app.post("/api/github/owners/{owner}/analysis", status_code=202)
+def create_github_analysis(owner: str, payload: GitLabGroupAnalysisCreate, background_tasks: BackgroundTasks):
+    try:
+        repos = RepositoryProvider("github").repositories(owner, allow_empty=True)
+        if payload.project_ids is not None:
+            requested = set(payload.project_ids)
+            if not requested.issubset({r["github_repository_id"] for r in repos}):
+                raise ValueError("Hay repositorios que no pertenecen a la selección.")
+            repos = [r for r in repos if r["github_repository_id"] in requested]
+        if not repos:
+            raise ValueError("No hay repositorios seleccionados.")
+        return persist_analysis_group(payload.name or ("github-" + owner), repos, background_tasks)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc))
+    except Exception:
+        raise HTTPException(502, "No se pudo consultar GitHub.")
+
 @app.get("/api/analysis-groups")
 def list_analysis_groups():
     with connect() as con:
@@ -301,7 +339,7 @@ def get_analysis_group_html(group_id:str):
 @app.get("/api/analysis-groups/{group_id}/activity.html",response_class=HTMLResponse)
 def get_analysis_group_activity_html(group_id:str):
     path=WORKSPACES_DIR/group_id/"activity.html"
-    if not path.is_file(): raise HTTPException(404,"Histórico de actividad no disponible (solo para grupos GitLab)")
+    if not path.is_file(): raise HTTPException(404,"Histórico de actividad no disponible")
     return _report_html(path)
 
 @app.get("/api/analysis-groups/{group_id}/agents.html",response_class=HTMLResponse)

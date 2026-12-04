@@ -34,9 +34,14 @@ def _git_env(git_url: str, auth_token: str | None, auth_host: str | None):
     env = os.environ.copy()
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = f"http.https://{auth_host.lower()}/.extraheader"
-    encoded = base64.b64encode(f"oauth2:{auth_token}".encode("utf-8")).decode("ascii")
+    github_host = urlparse(os.getenv("GITHUB_BASE_URL", "https://github.com")).netloc.lower()
+    username = "x-access-token" if parsed_host == github_host and auth_token == os.getenv("GITHUB_TOKEN", "").strip() else "oauth2"
+    encoded = base64.b64encode(f"{username}:{auth_token}".encode("utf-8")).decode("ascii")
     env["GIT_CONFIG_VALUE_0"] = f"Authorization: Basic {encoded}"
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_CONFIG_COUNT"] = "2"
+    env["GIT_CONFIG_KEY_1"] = "http.followRedirects"
+    env["GIT_CONFIG_VALUE_1"] = "false"
     return env
 
 

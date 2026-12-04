@@ -145,12 +145,12 @@ class RepositoryReportingAgent(AnalyzerAgent):
         a_title = "Histórico de Git: " + str(name)
         if activity:
             a_sections = repository_activity_sections(activity)
-            a_sub = f"Últimos {activity['window_days']} días · datos de la API de GitLab"
+            a_sub = f"Últimos {activity['window_days']} días · datos de la API de {'GitHub' if activity.get('source') == 'github_api' else 'GitLab'}"
         else:
             message = context.store.get("activity_analysis", name) if context.store is not None else None
             reason = (message.detail or "; ".join(e["message"] for e in message.errors)) if message else ""
             a_sections = [{"title": "Sin histórico disponible", "note": reason or "No se pudo obtener el histórico de Git de este repositorio."}]
-            a_sub = "Datos de la API de GitLab"
+            a_sub = "Datos de la API del proveedor"
         (dest / "activity.md").write_text(to_markdown(a_title, a_sub, a_sections), encoding="utf-8")
         (dest / "activity.html").write_text(to_html(a_title, a_sub, a_sections, [
             ("← Índice de documentación", "../../index.html"), ("Ficha técnica", "analysis.html"),
@@ -224,12 +224,12 @@ class GroupReportingAgent(AnalyzerAgent):
         # Histórico de Git del grupo: se genera siempre para que los enlaces de cada microservicio sean válidos.
         a_title = "Histórico de actividad: " + str(name)
         if insights.get("group_activity"):
-            a_sub = f"Últimos {insights['group_activity']['window_days']} días · datos de la API de GitLab"
+            a_sub = f"Últimos {insights['group_activity']['window_days']} días · datos de la API del proveedor"
             a_sections = group_activity_sections(insights["group_activity"])
         else:
             message = context.store.get("group_activity") if context.store is not None else None
             reason = (message.detail or "; ".join(e["message"] for e in message.errors)) if message else ""
-            a_sub = "Datos de la API de GitLab"
+            a_sub = "Datos de la API del proveedor"
             a_sections = [{"title": "Sin histórico disponible",
                            "note": reason or "No se pudo obtener el histórico de Git de ningún repositorio."}]
         (folder / "activity.md").write_text(to_markdown(a_title, a_sub, a_sections), encoding="utf-8")

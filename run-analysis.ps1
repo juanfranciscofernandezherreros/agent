@@ -15,7 +15,9 @@ param(
     [switch]$Search,
     [string]$SearchText = "",
     [switch]$CustomAgent,
-    [switch]$Tinker
+    [switch]$Tinker,
+    [ValidateSet("GitLab","GitHub")][string]$Provider = "",
+    [string]$Owner = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,8 +35,8 @@ function Read-DotEnv([string]$Path) {
         $Example = Join-Path (Split-Path -Parent $Path) ".env.example"
         if (-not (Test-Path -LiteralPath $Example)) { throw "No existe .env ni .env.example." }
         Copy-Item -LiteralPath $Example -Destination $Path
-        Write-Host "Se ha creado .env. Rellena GITLAB_TOKEN (y GITLAB_BASE_URL si no usas gitlab.com), guarda y cierra el Bloc de notas." -ForegroundColor Yellow
-        try { Start-Process -FilePath "notepad.exe" -ArgumentList "`"$Path`"" -Wait } catch { throw "Se ha creado .env. Edítalo, configura GITLAB_TOKEN y vuelve a ejecutar el lanzador." }
+        Write-Host "Se ha creado .env. Rellena GITLAB_TOKEN o GITHUB_TOKEN (y su configuración), guarda y cierra el Bloc de notas." -ForegroundColor Yellow
+        try { Start-Process -FilePath "notepad.exe" -ArgumentList "`"$Path`"" -Wait } catch { throw "Se ha creado .env. Edítalo, configura el token del proveedor y vuelve a ejecutar el lanzador." }
     }
     foreach ($line in Get-Content -LiteralPath $Path) {
         $trimmed = $line.Trim()
@@ -113,7 +115,7 @@ try {
     if ($PSBoundParameters.Count -eq 0) {
         do {
             Write-Host ""
-            Write-Host "1. Analizar grupo GitLab"
+            Write-Host "1. Analizar repositorios"
             Write-Host "2. Descargar repositorios seleccionados"
             Write-Host "3. Buscar texto en repositorios seleccionados (descargar primero)"
             Write-Host "4. Analizar repositorio local"
@@ -154,18 +156,36 @@ try {
         [Environment]::SetEnvironmentVariable("LLM_AGENTS_ENABLED", "true", "Process")
     }
 
-    $Token = [Environment]::GetEnvironmentVariable("GITLAB_TOKEN", "Process")
-    $GroupId = [Environment]::GetEnvironmentVariable("GITLAB_GROUP_ID", "Process")
-    $BaseUrl = [Environment]::GetEnvironmentVariable("GITLAB_BASE_URL", "Process")
+    if ($Owner) {
+        if ($Provider -and $Provider -ne "GitHub") { throw "Owner solo es válido para GitHub." }
+        $Provider = "GitHub"
+        $GroupIdArgument = $Owner
+    }
+    if (-not $Provider -and $Choice -in @("1","2","3")) {
+        $ProviderChoice = (Read-Host "Proveedor: 1 GitLab, 2 GitHub (Enter para predeterminado)").Trim()
+        if ($ProviderChoice -eq "1") { $Provider = "GitLab" }
+        elseif ($ProviderChoice -eq "2") { $Provider = "GitHub" }
+        elseif ($ProviderChoice -ne "") { throw "Proveedor no válido." }
+    }
+    if (-not $Provider) { $Provider = [Environment]::GetEnvironmentVariable("GIT_PROVIDER", "Process") }
+    if (-not $Provider) { $Provider = "GitLab" }
+    if ($Provider -notin @("GitLab","GitHub")) { throw "GIT_PROVIDER debe ser gitlab o github." }
+    $ProviderKey = $Provider.ToLower()
+    $TokenKey = if ($ProviderKey -eq "github") { "GITHUB_TOKEN" } else { "GITLAB_TOKEN" }
+    $OwnerKey = if ($ProviderKey -eq "github") { "GITHUB_OWNER" } else { "GITLAB_GROUP_ID" }
+    $Token = [Environment]::GetEnvironmentVariable($TokenKey, "Process")
+    $GroupId = [Environment]::GetEnvironmentVariable($OwnerKey, "Process")
+    $CatalogPath = if ($ProviderKey -eq "github") { "github/owners" } else { "gitlab/groups" }
+    $ReposPath = if ($ProviderKey -eq "github") { "repositories" } else { "projects" }
+    $IdProperty = if ($ProviderKey -eq "github") { "github_repository_id" } else { "gitlab_project_id" }
     # Para listar modelos no hacen falta ni el token de GitLab ni el grupo.
     if (-not $ListModels -and [string]::IsNullOrWhiteSpace($LocalPath)) {
-        if ([string]::IsNullOrWhiteSpace($Token) -or $Token -match '^<.*>$') { throw "GITLAB_TOKEN no está configurado en .env." }
+        if ([string]::IsNullOrWhiteSpace($Token) -or $Token -match '^<.*>$') { throw "$TokenKey no está configurado en .env." }
         if (-not [string]::IsNullOrWhiteSpace($GroupIdArgument)) { $GroupId = $GroupIdArgument.Trim() }
         if ([string]::IsNullOrWhiteSpace($GroupId) -or $GroupId -match '^<.*>$') {
             $GroupId = ""
         }
     }
-    if ([string]::IsNullOrWhiteSpace($BaseUrl)) { $BaseUrl = "https://gitlab.com" }
 
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw "Git no está instalado o no está disponible en PATH." }
 
@@ -190,7 +210,7 @@ try {
     }
 
     if ($DownloadOnly -or $Search) {
-        $DownloadArgs = @("-m", "app.download_cli")
+        $DownloadArgs = @("-m", "app.download_cli", "--provider", $ProviderKey)
         if ($GroupIdArgument) { $DownloadArgs += @("--group", $GroupIdArgument.Trim()) }
         if ($GroupId) { $DownloadArgs += @("--default-group", $GroupId) }
         if ($Search) {
@@ -337,7 +357,7 @@ try {
         Write-Host $Prompt -ForegroundColor Cyan
         for ($i = 0; $i -lt $Items.Count; $i++) {
             $displayValue = $Items[$i].PSObject.Properties[$DisplayProperty].Value
-            $itemId = if ($Items[$i].gitlab_project_id) { $Items[$i].gitlab_project_id } elseif ($Items[$i].id) { $Items[$i].id } else { $null }
+            $itemId = if ($Items[$i].$IdProperty) { $Items[$i].$IdProperty } elseif ($Items[$i].id) { $Items[$i].id } else { $null }
             $suffix = if ($itemId) { "  [Project ID: $itemId]" } else { "" }
             Write-Host ("  {0}. {1}{2}" -f ($i + 1), [string]$displayValue, $suffix)
         }
@@ -356,11 +376,11 @@ try {
     }
 
     if ([string]::IsNullOrWhiteSpace($GroupIdArgument)) {
-        $GroupsResponse = Invoke-ApiJson -Uri "$Api/api/gitlab/groups"
+        $GroupsResponse = Invoke-ApiJson -Uri "$Api/api/$CatalogPath"
         $Groups = @(ConvertTo-GitLabItems $GroupsResponse @("id","name","full_path","parent_id","web_url"))
-        if ($Groups.Count -eq 0) { throw "El token no tiene grupos GitLab visibles." }
+        if ($Groups.Count -eq 0) { throw "El token no tiene grupos u owners visibles." }
         Write-Host ""
-        Write-Host "Grupos GitLab disponibles:" -ForegroundColor Cyan
+        Write-Host "Grupos / owners de $Provider disponibles:" -ForegroundColor Cyan
         $DefaultGroupIndex = -1
         for ($i = 0; $i -lt $Groups.Count; $i++) {
             Write-Host ("  {0}. {1}  [Group ID: {2}]" -f ($i + 1), $Groups[$i].full_path, $Groups[$i].id)
@@ -379,14 +399,14 @@ try {
     $SelectedGroupLabel = "seleccionado"
     if ($GroupIndex -ge 1 -and $Groups.Count -ge $GroupIndex) { $SelectedGroupLabel = [string]$Groups[$GroupIndex - 1].full_path }
     $EncodedGroup = [uri]::EscapeDataString($GroupId)
-    $ProjectsResponse = Invoke-ApiJson -Uri "$Api/api/gitlab/groups/$EncodedGroup/projects"
-    $Projects = @(ConvertTo-GitLabItems $ProjectsResponse @("name","git_url","gitlab_project_id"))
+    $ProjectsResponse = Invoke-ApiJson -Uri "$Api/api/$CatalogPath/$EncodedGroup/$ReposPath"
+    $Projects = @(ConvertTo-GitLabItems $ProjectsResponse @("name","git_url",$IdProperty))
     if ($Projects.Count -eq 0) { throw "El grupo seleccionado no contiene repositorios clonables." }
     $ChosenProjects = Select-NumberedItems $Projects ("Repositorios / microservicios del grupo {0} (Group ID: {1}). Selecciona los que quieres analizar:" -f $SelectedGroupLabel, $GroupId) "name"
     if (@($ChosenProjects).Count -eq 0) { throw "No se ha seleccionado ningún repositorio." }
     # Null means all projects; avoids the 100-ID payload limit for large groups.
     if (@($ChosenProjects).Count -eq $Projects.Count) { $SelectedProjectIds = $null }
-    else { $SelectedProjectIds = @($ChosenProjects | ForEach-Object { [int]$_.gitlab_project_id }) }
+    else { $SelectedProjectIds = @($ChosenProjects | ForEach-Object { [long]$_.$IdProperty }) }
 
     # En el flujo interactivo GitLab, el nombre debe reflejar la selección actual.
     # No usar ANALYSIS_NAME del .env: suele ser un valor fijo de otro proyecto.
@@ -394,12 +414,12 @@ try {
         $AnalysisName = [string]$ChosenProjects[0].name
     }
     else {
-        $AnalysisName = "gitlab-group-$GroupId"
+        $AnalysisName = "$ProviderKey-group-$GroupId"
     }
-    if ([string]::IsNullOrWhiteSpace($AnalysisName)) { $AnalysisName = "gitlab-group-$GroupId-$Timestamp" }
+    if ([string]::IsNullOrWhiteSpace($AnalysisName)) { $AnalysisName = "$ProviderKey-group-$GroupId-$Timestamp" }
     if ($AnalysisName.Length -gt 120) { $AnalysisName = $AnalysisName.Substring(0,120) }
 
-    Write-Host "Grupo GitLab: $GroupId" -ForegroundColor Cyan
+    Write-Host "Origen $Provider : $GroupId" -ForegroundColor Cyan
     try {
         $Llm = (Invoke-RestMethod -Uri "$Api/health" -TimeoutSec 5).llm
         if ($Llm.active) { Write-Host ("Agentes LLM: {0} · {1}" -f $Llm.provider_label, $Llm.model) -ForegroundColor Cyan }
@@ -408,7 +428,7 @@ try {
     } catch { }
     Write-Host "Nombre del análisis: $AnalysisName"
     $EncodedGroup = [uri]::EscapeDataString($GroupId)
-    $Start = Invoke-ApiJson -Uri "$Api/api/gitlab/groups/$EncodedGroup/analysis" -Method "POST" -Body @{ name = $AnalysisName; project_ids = $SelectedProjectIds }
+    $Start = Invoke-ApiJson -Uri "$Api/api/$CatalogPath/$EncodedGroup/analysis" -Method "POST" -Body @{ name = $AnalysisName; project_ids = $SelectedProjectIds }
     $AnalysisGroupId = $Start.analysis_group_id
     if ([string]::IsNullOrWhiteSpace([string]$AnalysisGroupId)) { throw "La API no devolvió analysis_group_id." }
 
