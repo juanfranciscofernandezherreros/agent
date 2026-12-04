@@ -60,7 +60,7 @@ def analyze_selected(group_id, project_ids, use_llm=False, consent=False):
                            "Clones temporales de la rama por defecto; no modifica repositorios remotos."]}
 
 
-def download_selected(group_id, project_ids, query=None):
+def download_selected(group_id, project_ids, query=None, destination=None):
     """Persist explicit clones; optional literal search of safe text files."""
     import uuid
     from .config import WORKSPACES_DIR
@@ -73,7 +73,10 @@ def download_selected(group_id, project_ids, query=None):
     available = {p["gitlab_project_id"]:p for p in list_group_projects(str(group_id),allow_empty=True)}
     if any(pid not in available for pid in project_ids):
         raise ValueError("Repositorio no accesible")
-    folder = WORKSPACES_DIR / ("studio-download-"+uuid.uuid4().hex)
+    base = Path(destination).resolve(strict=True) if destination is not None else WORKSPACES_DIR
+    if not base.is_dir():
+        raise ValueError("La carpeta de destino no existe")
+    folder = base / ("studio-download-"+uuid.uuid4().hex)
     folder.mkdir(parents=True,exist_ok=False)
     results = []
     for pid in project_ids:
@@ -83,7 +86,9 @@ def download_selected(group_id, project_ids, query=None):
             validate_git_url(url)
             if urlparse(url).netloc.lower()!=host:
                 raise ValueError("Host no permitido")
-            dest = folder / str(pid)
+            import re
+            name = re.sub(r"[^A-Za-z0-9_-]+", "-", project["name"].split("/")[-1]).strip("-_")[:80] or "repo"
+            dest = folder / (str(pid)+"-"+name)
             env = _git_env(url,token,host)
             for key in list(env):
                 if key.startswith("GIT_") and key not in {"GIT_CONFIG_COUNT","GIT_CONFIG_KEY_0","GIT_CONFIG_VALUE_0","GIT_TERMINAL_PROMPT"}:
