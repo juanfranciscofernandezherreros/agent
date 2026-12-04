@@ -24,7 +24,7 @@ def _ref(value):
         raise ValueError("Referencia inválida")
     return value
 
-def gitlab_tool(pid, operation, path="", ref="", other_ref="", page=1):
+def gitlab_tool(pid, operation, path="", ref="", other_ref="", page=1, since="", until="", all_refs=False):
     project=get_selected_group_projects([pid])[0]
     base,token,_=gitlab_settings()
     prefix=base+"/api/v4/projects/"+str(pid)
@@ -63,6 +63,43 @@ def gitlab_tool(pid, operation, path="", ref="", other_ref="", page=1):
             lines=raw.decode("utf-8").splitlines()
             start=(page-1)*200
             return {"path":path,"ref":data.get("commit_id"),"total_lines":len(lines),"lines":[{"line":i,"text":_redact(line[:2000])} for i,line in enumerate(lines[start:start+200],start+1)],"next_page":page+1 if start+200<len(lines) else None}
+        if operation=="history":
+            from datetime import date
+            params={"page":page,"per_page":50,"with_stats":"true"}
+            if all_refs: params["all"]="true"
+            elif ref: params["ref_name"]=_ref(ref)
+            if path: params["path"]=_safe_path(path)
+            if since: params["since"]=date.fromisoformat(since).isoformat()+"T00:00:00Z"
+            if until: params["until"]=date.fromisoformat(until).isoformat()+"T23:59:59Z"
+            if since and until and since>until: raise ValueError("Fechas invertidas")
+            batch=get("/repository/commits",params)
+            commits=[{**{k:x.get(k) for k in ("id","short_id","author_name","committed_date","parent_ids","stats")},"title":_redact(str(x.get("title") or "")),"message":_redact(str(x.get("message") or "")[:8000])} for x in batch]
+            return {"name":project["name"],"commits":commits,"page":page,"next_page":page+1 if len(batch)==50 else None,"all_refs":all_refs}
+        if operation=="commit_diff":
+            if not re.fullmatch(r"[a-fA-F0-9]{7,64}",ref): raise ValueError("Hash inválido")
+            batch=get("/repository/commits/"+ref+"/diff",{"per_page":50,"page":page})
+            diffs=[]
+            for item in batch:
+                allowed=True
+                try:
+                    for p in (item.get("old_path"),item.get("new_path")):
+                        if p: _safe_path(p)
+                except ValueError: allowed=False
+                diff=str(item.get("diff") or "")
+                diffs.append({"old_path":item.get("old_path") if allowed else "[ruta excluida]","new_path":item.get("new_path") if allowed else "[ruta excluida]","new_file":item.get("new_file"),"deleted_file":item.get("deleted_file"),"renamed_file":item.get("renamed_file"),"diff":_redact(diff[:20000]) if allowed else "[contenido excluido]","truncated":not allowed or len(diff)>20000 or bool(item.get("collapsed") or item.get("too_large"))})
+            return {"commit":ref,"diffs":diffs,"next_page":page+1 if len(batch)==50 else None,"limitations":["GitLab puede limitar los diffs; rutas sensibles excluidas."]}
+        if operation=="blame":
+            _safe_path(path)
+            if PurePosixPath(path).suffix.lower() not in TEXT_SUFFIXES: raise ValueError("Tipo de archivo no admitido")
+            start=(page-1)*200+1
+            batch=get("/repository/files/"+quote(path,safe="")+"/blame",{"ref":_ref(ref or "HEAD"),"range[start]":start,"range[end]":start+199})
+            lines=[]
+            for block in batch:
+                commit=block.get("commit") or {}
+                for line in block.get("lines",[]):
+                    if len(lines)>=200: break
+                    lines.append({"line":start+len(lines),"text":_redact(str(line)[:2000]),"commit":commit.get("id"),"author":commit.get("author_name"),"date":commit.get("committed_date")})
+            return {"path":path,"lines":lines,"next_page":page+1 if len(lines)==200 else None}
         if operation=="compare":
             data=get("/repository/compare",{"from":_ref(ref),"to":_ref(other_ref),"straight":"true"})
             diffs=[]
