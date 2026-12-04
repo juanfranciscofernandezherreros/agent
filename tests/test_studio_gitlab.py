@@ -16,3 +16,14 @@ def test_reject_unlisted_project(monkeypatch):
 def test_requires_llm_consent():
     with pytest.raises(ValueError):
         gl.analyze_selected(1,[3],True,False)
+
+
+def test_global_search_mapping(monkeypatch):
+    monkeypatch.setattr(gl,"search_group_projects",lambda q:([{"gitlab_project_id":3,"name":"a/service"},{"gitlab_project_id":7,"name":"b/service"}],False))
+    assert gl.search_projects("service")=={"projects":[{"id":3,"name":"a/service"},{"id":7,"name":"b/service"}],"truncated":False}
+
+def test_global_selection_revalidated(monkeypatch):
+    monkeypatch.setattr(gl,"gitlab_settings",lambda:("https://gitlab.example","fake","gitlab.example"))
+    monkeypatch.setattr(gl,"get_selected_group_projects",lambda ids:[{"gitlab_project_id":3}])
+    with pytest.raises(ValueError):
+        gl.analyze_selected(None,[3,7])
