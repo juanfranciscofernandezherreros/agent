@@ -418,3 +418,28 @@ def studio_tinker(payload: TinkerRequest):
         raise HTTPException(400,"Tinker rechazado: revisa PHP y el entorno SQLite de desarrollo")
     finally:
         LOCK.release()
+
+
+class BugHunterSelection(BaseModel):
+    group_id: int = Field(gt=0)
+    project_ids: list[int] = Field(min_length=1,max_length=20)
+    consent: bool = False
+
+@router.post("/api/gitlab/bug-hunter", dependencies=[Depends(authorize)])
+def studio_bug_hunter(payload: BugHunterSelection):
+    from .studio_gitlab import analyze_selected
+    from .llm import agents_enabled, status
+    if not payload.consent:
+        raise HTTPException(400,"Autoriza el envío de fragmentos al proveedor LLM.")
+    if not agents_enabled() or not status().get("active"):
+        raise HTTPException(400,"Configura y activa el proveedor LLM en .env antes de ejecutar Bug Hunter.")
+    if not LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Studio ocupado")
+    try:
+        return analyze_selected(payload.group_id,payload.project_ids,True,True,bug_hunter=True)
+    except (ValueError,RuntimeError,OSError):
+        raise HTTPException(400,"Selección o configuración inválida")
+    except Exception:
+        raise HTTPException(502,"No se pudo iniciar Bug Hunter")
+    finally:
+        LOCK.release()
