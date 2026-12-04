@@ -1,15 +1,40 @@
 <!doctype html>
 <html lang="es">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agent Studio · GitLab</title><link rel="stylesheet" href="/studio/assets/studio.css"><script defer src="/studio/assets/studio.js"></script></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Studio · GitLab</title>
+  <link rel="stylesheet" href="/studio/assets/studio.css?v=3">
+  <script defer src="/studio/assets/studio.js?v=3"></script>
+</head>
 <body>
-<header><span class="brand">AGENT / STUDIO</span><span class="tag">GITLAB</span></header>
-<main class="gitlab-home">
-  <h1>Repositorios GitLab</h1>
-  <form id="connect" class="panel"><label for="token">Token local de Studio</label><input id="token" type="password" autocomplete="off" required><button>Conectar</button></form>
-  <p id="gitlabStatus" role="status">Conectando…</p>
-  <div class="gitlab-grid">
-    <section class="panel"><h2>Grupos y subgrupos</h2><label for="groupSearch">Buscar grupo</label><input id="groupSearch" placeholder="Nombre o ruta"><button id="gitlabReload" disabled>Actualizar grupos</button><div id="gitlabGroups" class="gitlab-list"></div></section>
-    <section class="panel"><h2 id="projectTitle">Repositorios del grupo</h2><label for="projectSearch">Buscar repositorio</label><input id="projectSearch" placeholder="Nombre o ruta"><p id="projectCount" class="muted">Selecciona un grupo.</p><div class="gitlab-actions"><button id="selectAll" disabled>Seleccionar visibles</button><button id="clearSelection" disabled>Quitar selección</button></div><div id="gitlabProjects" class="gitlab-list"></div></section>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></svg></span><span>Agent<span class="brand-light">Studio</span></span></div>
+    <div class="integration"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.4 13.1 20.2 5a.7.7 0 0 0-1.3-.1l-2.8 7.3H7.9L5.1 4.9a.7.7 0 0 0-1.3.1L1.6 13.1a2.1 2.1 0 0 0 .8 2.3L12 22l9.6-6.6a2.1 2.1 0 0 0 .8-2.3Z"/></svg> GitLab</div>
   </div>
+</header>
+<main class="gitlab-home">
+  <div class="page-heading">
+    <div><p class="eyebrow">WORKSPACE / GITLAB</p><h1>Repositorios</h1><p class="subtitle">Explora tus grupos y selecciona los proyectos con los que quieres trabajar.</p></div>
+    <button id="gitlabReload" class="button secondary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Actualizar grupos</button>
+  </div>
+  <form id="connect" class="connect-panel"><div><label for="token">Conectar Agent Studio</label><p class="muted">Introduce el token local del lanzador.</p></div><input id="token" type="password" placeholder="Token local" autocomplete="off" required><button class="button primary">Conectar</button></form>
+  <div class="statusbar"><span id="statusDot" class="status-dot" data-state="idle" aria-hidden="true"></span><p id="gitlabStatus" role="status">Conectando…</p></div>
+  <div class="gitlab-grid">
+    <section class="panel groups-panel" aria-labelledby="groupHeading">
+      <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg></div><div><h2 id="groupHeading">Grupos</h2><p class="muted">Grupos y subgrupos</p></div><span class="count" id="groupCount">0</span></div>
+      <div class="panel-tools"><label class="sr-only" for="groupSearch">Buscar grupo</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="groupSearch" type="search" placeholder="Buscar grupo…"></div></div>
+      <div id="gitlabGroups" class="gitlab-list" aria-label="Grupos disponibles"><div class="empty">Cargando grupos…</div></div>
+    </section>
+    <section class="panel projects-panel" aria-labelledby="projectTitle">
+      <div class="panel-heading"><div class="heading-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a3 3 0 0 1 0-6h13M6 3a3 3 0 0 0-3 3v12M8 7h7"/></svg></div><div class="project-heading"><h2 id="projectTitle">Repositorios del grupo</h2><p id="groupPath" class="muted">Selecciona un grupo para empezar</p></div><span class="count" id="repoCount">0</span></div>
+      <div class="panel-tools"><label class="sr-only" for="projectSearch">Buscar repositorio</label><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="projectSearch" type="search" placeholder="Buscar repositorio…"></div><div class="gitlab-actions"><button id="selectAll" class="button secondary small" disabled>Seleccionar visibles</button><button id="clearSelection" class="button ghost small" disabled>Quitar selección</button></div></div>
+      <div id="gitlabProjects" class="gitlab-list" aria-label="Repositorios disponibles"><div class="empty">Selecciona un grupo de la lista.</div></div>
+      <div class="panel-footer"><span id="projectCount" aria-live="polite">0 repositorios · 0 seleccionados</span></div>
+    </section>
+  </div>
+  <footer class="footer"><span>Agent Studio</span><span>Conexión local · Solo lectura</span></footer>
 </main>
-</body></html>
+</body>
+</html>
